@@ -5,7 +5,9 @@ export {
   createState,
   exchangeCodeForTokens,
   fetchVnuvIdUserinfo,
+  idpUsedSecondFactor,
   timingSafeEqualStr,
+  verifyVnuvIdLogoutToken,
   verifyVnuvIdToken,
 } from "./protocol";
 

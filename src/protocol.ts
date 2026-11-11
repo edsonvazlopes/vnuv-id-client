@@ -95,7 +95,7 @@ export async function exchangeCodeForTokens(
 export async function verifyVnuvIdToken(
   config: Pick<VnuvIdConfig, "issuer" | "clientId">,
   idToken: string
-): Promise<{ sub: string }> {
+): Promise<{ sub: string; amr: string[] }> {
   const { payload } = await jwtVerify(idToken, getJwks(config.issuer), {
     issuer: normalizeIssuer(config.issuer),
     audience: config.clientId,
@@ -106,7 +106,55 @@ export async function verifyVnuvIdToken(
     throw new Error("VNUV ID token missing sub claim");
   }
 
-  return { sub };
+  // `amr` (RFC 8176) — métodos usados na autenticação desta sessão no VNUV ID
+  // (ex.: ["pwd", "otp"]). Ausente em tokens de versões antigas do IdP.
+  const amr = Array.isArray(payload.amr)
+    ? payload.amr.filter((m): m is string => typeof m === "string")
+    : [];
+
+  return { sub, amr };
+}
+
+/** Métodos de `amr` (RFC 8176) que contam como segundo fator. */
+const SECOND_FACTOR_AMR = new Set(["otp", "mfa", "hwk", "swk", "sms", "fpt", "face", "iris"]);
+
+/** O VNUV ID já exigiu segundo fator nesta autenticação? */
+export function idpUsedSecondFactor(amr: readonly string[] | undefined): boolean {
+  return (amr ?? []).some((m) => SECOND_FACTOR_AMR.has(m));
+}
+
+const BACKCHANNEL_LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout";
+
+/**
+ * Valida um Logout Token de OIDC Back-Channel Logout 1.0 enviado pelo VNUV ID ao
+ * `backchannel_logout_uri` do app: assinatura, issuer, audience, `iat`, evento de logout,
+ * presença de `sub` e/ou `sid` e ausência de `nonce`. Devolve quem deve ser deslogado.
+ */
+export async function verifyVnuvIdLogoutToken(
+  config: Pick<VnuvIdConfig, "issuer" | "clientId">,
+  logoutToken: string
+): Promise<{ sub?: string; sid?: string }> {
+  const { payload } = await jwtVerify(logoutToken, getJwks(config.issuer), {
+    issuer: normalizeIssuer(config.issuer),
+    audience: config.clientId,
+    requiredClaims: ["iat"],
+    maxTokenAge: "5m",
+  });
+
+  const events = payload.events as Record<string, unknown> | undefined;
+  if (!events || typeof events !== "object" || !(BACKCHANNEL_LOGOUT_EVENT in events)) {
+    throw new Error("VNUV ID logout token sem o evento de back-channel logout");
+  }
+  if ("nonce" in payload) {
+    throw new Error("VNUV ID logout token não pode conter nonce");
+  }
+
+  const sub = typeof payload.sub === "string" ? payload.sub : undefined;
+  const sid = typeof payload.sid === "string" ? payload.sid : undefined;
+  if (!sub && !sid) {
+    throw new Error("VNUV ID logout token sem sub nem sid");
+  }
+  return { sub, sid };
 }
 
 export async function fetchVnuvIdUserinfo(

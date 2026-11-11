@@ -2,6 +2,24 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [0.2.0] - 2026-11-11
+
+### Adicionado
+
+- `verifyVnuvIdToken` devolve `amr` (RFC 8176) além do `sub`; `[]` quando o IdP não informa.
+- `idpUsedSecondFactor(amr)` — se o VNUV ID já exigiu segundo fator nesta autenticação.
+- `VnuvIdAdapter.getMfaRequirement(user, ctx)` recebe `ctx.idpSecondFactor`, para o app evitar
+  pedir um segundo código quando o VNUV ID já pediu.
+- `VnuvIdAdapter.syncProfile(user, profile)` opcional — mantém nome/e-mail locais em dia a cada
+  login. Erros nele não bloqueiam o login.
+- `verifyVnuvIdLogoutToken` — valida Logout Tokens de OIDC Back-Channel Logout 1.0.
+
+### Alterado
+
+- `completeVnuvIdLogin` aceita `opts.amr`; `handleVnuvIdCallback` repassa o `amr` do id_token.
+  Adapters existentes continuam compilando (o segundo parâmetro de `getMfaRequirement` pode
+  ser ignorado), e sem `amr` o comportamento é o mesmo da 0.1.x.
+
 ## [0.1.2] - 2026-09-29
 
 ### Corrigido

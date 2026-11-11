@@ -142,7 +142,7 @@ describe("completeVnuvIdLogin", () => {
     expect(adapter.sessions).toEqual([]);
   });
 
-  it("nunca pula o MFA local, mesmo autenticando via VNUV ID", async () => {
+  it("exige o MFA local quando o adapter pede, mesmo autenticando via VNUV ID", async () => {
     const adapter = new FakeAdapter();
     adapter.seedUser({
       id: "user-mfa",

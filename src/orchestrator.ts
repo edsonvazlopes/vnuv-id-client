@@ -2,6 +2,7 @@ import type { VnuvIdConfig, VnuvIdProfile } from "./protocol";
 import {
   exchangeCodeForTokens,
   fetchVnuvIdUserinfo,
+  idpUsedSecondFactor,
   verifyVnuvIdToken,
 } from "./protocol";
 
@@ -21,8 +22,20 @@ export interface VnuvIdAdapter<TUser = unknown> {
   createUserWithExternalIdentity(email: string, providerSub: string): Promise<TUser>;
   markUserEmailVerified(user: TUser): Promise<void>;
   isAccountLocked(user: TUser): Promise<boolean> | boolean;
-  /** null = sem MFA habilitado, ou já satisfeito (ex.: adapter reconheceu dispositivo de confiança). */
-  getMfaRequirement(user: TUser): Promise<MfaRequirement | null> | MfaRequirement | null;
+  /**
+   * null = sem MFA habilitado, ou já satisfeito (ex.: adapter reconheceu dispositivo de confiança).
+   * `ctx.idpSecondFactor` diz se o VNUV ID já exigiu segundo fator nesta autenticação (`amr`) —
+   * o app decide se isso basta pra dispensar o próprio desafio (evita pedir dois códigos).
+   */
+  getMfaRequirement(
+    user: TUser,
+    ctx: { idpSecondFactor: boolean }
+  ): Promise<MfaRequirement | null> | MfaRequirement | null;
+  /**
+   * Opcional: mantém dados locais em dia com o perfil do VNUV ID (nome, e-mail) a cada login —
+   * o VNUV ID é a fonte de verdade da identidade. Erros aqui nunca bloqueiam o login.
+   */
+  syncProfile?(user: TUser, profile: VnuvIdProfile): Promise<TUser | void> | TUser | void;
   createSession(user: TUser, opts: { remember: boolean }): Promise<void>;
   /** Hook opcional pra auditoria/e-mails/efeitos colaterais de negócio. Nunca bloqueia o fluxo. */
   onAuthEvent?(event: VnuvIdAuthEvent<TUser>): void | Promise<void>;
@@ -55,7 +68,7 @@ async function emit<TUser>(adapter: VnuvIdAdapter<TUser>, event: VnuvIdAuthEvent
 export async function completeVnuvIdLogin<TUser>(
   profile: VnuvIdProfile,
   adapter: VnuvIdAdapter<TUser>,
-  opts: { remember?: boolean } = {}
+  opts: { remember?: boolean; amr?: readonly string[] } = {}
 ): Promise<VnuvIdLoginResult<TUser>> {
   const existingIdentity = await adapter.findExternalIdentity(profile.sub);
   let user = existingIdentity ? await adapter.findUserById(existingIdentity.userId) : null;
@@ -83,13 +96,24 @@ export async function completeVnuvIdLogin<TUser>(
     await emit(adapter, { type: event, user });
   }
 
+  if (adapter.syncProfile) {
+    try {
+      const synced = await adapter.syncProfile(user, profile);
+      if (synced) user = synced;
+    } catch {
+      // Sincronizar perfil é melhoria, não pré-requisito — login segue com os dados que já tem.
+    }
+  }
+
   if (await adapter.isAccountLocked(user)) {
     await emit(adapter, { type: "account_locked", user });
     return { ok: false, code: "ACCOUNT_LOCKED" };
   }
 
-  // Gate de MFA nunca é pulado, independente de como a pessoa se autenticou no VNUV ID.
-  const mfa = await adapter.getMfaRequirement(user);
+  // Gate de MFA sempre consultado; o adapter recebe se o VNUV ID já exigiu segundo fator.
+  const mfa = await adapter.getMfaRequirement(user, {
+    idpSecondFactor: idpUsedSecondFactor(opts.amr),
+  });
   if (mfa) {
     await emit(adapter, { type: "mfa_required", user });
     return { ok: false, code: "MFA_REQUIRED", mfa };
@@ -126,7 +150,7 @@ export async function handleVnuvIdCallback<TUser>(
     redirectUri: params.redirectUri,
   });
 
-  const { sub } = await verifyVnuvIdToken(config, id_token);
+  const { sub, amr } = await verifyVnuvIdToken(config, id_token);
   const profile = await fetchVnuvIdUserinfo(config, access_token);
 
   if (profile.sub !== sub) {
@@ -137,5 +161,5 @@ export async function handleVnuvIdCallback<TUser>(
     return { ok: false, code: "EMAIL_UNVERIFIED" };
   }
 
-  return completeVnuvIdLogin(profile, adapter, opts);
+  return completeVnuvIdLogin(profile, adapter, { ...opts, amr });
 }
