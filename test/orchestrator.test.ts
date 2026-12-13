@@ -14,6 +14,7 @@ type FakeUser = {
   emailVerifiedAt: Date | null;
   lockedUntil: Date | null;
   mfaEnabled: boolean;
+  passwordHash: string | null;
 };
 
 function makeProfile(overrides: Partial<VnuvIdProfile> = {}): VnuvIdProfile {
@@ -31,6 +32,8 @@ class FakeAdapter implements VnuvIdAdapter<FakeUser> {
   sessions: string[] = [];
   events: VnuvIdAuthEvent<FakeUser>[] = [];
   mfaChallengeFor: Set<string> = new Set();
+  discarded: string[] = [];
+  calls: string[] = [];
 
   seedUser(user: FakeUser) {
     this.users.set(user.id, user);
@@ -51,7 +54,19 @@ class FakeAdapter implements VnuvIdAdapter<FakeUser> {
   }
 
   async createExternalIdentity(user: FakeUser, providerSub: string) {
+    this.calls.push("createExternalIdentity");
     this.identities.set(providerSub, user.id);
+  }
+
+  isUserEmailVerified(user: FakeUser) {
+    return user.emailVerifiedAt !== null;
+  }
+
+  async discardLocalCredentials(user: FakeUser) {
+    this.calls.push("discardLocalCredentials");
+    this.discarded.push(user.id);
+    user.passwordHash = null;
+    user.mfaEnabled = false;
   }
 
   async createUserWithExternalIdentity(email: string, providerSub: string) {
@@ -61,6 +76,7 @@ class FakeAdapter implements VnuvIdAdapter<FakeUser> {
       emailVerifiedAt: new Date(),
       lockedUntil: null,
       mfaEnabled: false,
+      passwordHash: null,
     };
     this.users.set(user.id, user);
     this.identities.set(providerSub, user.id);
@@ -100,14 +116,15 @@ describe("completeVnuvIdLogin", () => {
     expect(adapter.events.map((e) => e.type)).toEqual(["signup", "login"]);
   });
 
-  it("vincula automaticamente por e-mail quando já existe conta local, sem duplicar", async () => {
+  it("vincula automaticamente por e-mail quando já existe conta local verificada, sem duplicar", async () => {
     const adapter = new FakeAdapter();
     const existing = adapter.seedUser({
       id: "user-existing",
       email: "pessoa@example.com",
-      emailVerifiedAt: null,
+      emailVerifiedAt: new Date(),
       lockedUntil: null,
       mfaEnabled: false,
+      passwordHash: "hash",
     });
 
     const result = await completeVnuvIdLogin(makeProfile(), adapter);
@@ -116,6 +133,54 @@ describe("completeVnuvIdLogin", () => {
     expect(adapter.users.size).toBe(1);
     expect(existing.emailVerifiedAt).not.toBeNull();
     expect(adapter.identities.get("sub-1")).toBe("user-existing");
+    // Conta local já verificada: o dono provou o e-mail, então as credenciais ficam.
+    expect(adapter.discarded).toEqual([]);
+    expect(existing.passwordHash).toBe("hash");
+    expect(adapter.events[0]).toMatchObject({ type: "linked", credentialsDiscarded: false });
+  });
+
+  it("descarta as credenciais locais antes de vincular conta com e-mail não verificado (sequestro de conta pré-criada)", async () => {
+    const adapter = new FakeAdapter();
+    const existing = adapter.seedUser({
+      id: "user-unverified",
+      email: "pessoa@example.com",
+      emailVerifiedAt: null,
+      lockedUntil: null,
+      mfaEnabled: true,
+      passwordHash: "hash-do-atacante",
+    });
+
+    const result = await completeVnuvIdLogin(makeProfile(), adapter);
+
+    expect(result).toMatchObject({ ok: true, event: "linked" });
+    expect(adapter.discarded).toEqual(["user-unverified"]);
+    expect(existing.passwordHash).toBeNull();
+    expect(existing.emailVerifiedAt).not.toBeNull();
+    // O descarte vem antes do vínculo: se o vínculo falhar, a conta fica sem senha, e não
+    // vinculada com a senha de quem a cadastrou.
+    expect(adapter.calls).toEqual(["discardLocalCredentials", "createExternalIdentity"]);
+    // O MFA configurado por quem cadastrou não pode travar o dono do e-mail.
+    expect(adapter.sessions).toEqual(["user-unverified"]);
+    expect(adapter.events[0]).toMatchObject({ type: "linked", credentialsDiscarded: true });
+  });
+
+  it("recusa perfil com e-mail não verificado no VNUV ID, sem procurar nem criar conta", async () => {
+    const adapter = new FakeAdapter();
+    adapter.seedUser({
+      id: "user-existing",
+      email: "pessoa@example.com",
+      emailVerifiedAt: new Date(),
+      lockedUntil: null,
+      mfaEnabled: false,
+      passwordHash: "hash",
+    });
+
+    const result = await completeVnuvIdLogin(makeProfile({ emailVerified: false }), adapter);
+
+    expect(result).toEqual({ ok: false, code: "EMAIL_UNVERIFIED" });
+    expect(adapter.identities.size).toBe(0);
+    expect(adapter.users.size).toBe(1);
+    expect(adapter.sessions).toEqual([]);
   });
 
   it("não cria conta duplicada em logins repetidos com a mesma sub", async () => {
@@ -135,6 +200,7 @@ describe("completeVnuvIdLogin", () => {
       emailVerifiedAt: new Date(),
       lockedUntil: new Date(Date.now() + 60_000),
       mfaEnabled: false,
+      passwordHash: "hash",
     });
 
     const result = await completeVnuvIdLogin(makeProfile(), adapter);
@@ -150,6 +216,7 @@ describe("completeVnuvIdLogin", () => {
       emailVerifiedAt: new Date(),
       lockedUntil: null,
       mfaEnabled: true,
+      passwordHash: "hash",
     });
 
     const result = await completeVnuvIdLogin(makeProfile(), adapter);
@@ -170,9 +237,10 @@ describe("completeVnuvIdLogin", () => {
     adapter.seedUser({
       id: "user-mfa-linked",
       email: "pessoa@example.com",
-      emailVerifiedAt: null,
+      emailVerifiedAt: new Date(),
       lockedUntil: null,
       mfaEnabled: true,
+      passwordHash: "hash",
     });
 
     const result = await completeVnuvIdLogin(makeProfile(), adapter);

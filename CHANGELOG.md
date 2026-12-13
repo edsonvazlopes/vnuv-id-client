@@ -2,6 +2,30 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [0.3.0] - 2026-12-13
+
+Mudança incompatível: todo adapter precisa implementar dois métodos novos.
+
+### Corrigido
+
+- Sequestro de conta pré-criada (P-026 do eco-vnuv). `completeVnuvIdLogin` vinculava a
+  identidade do VNUV ID a qualquer conta local com o mesmo e-mail, mesmo quando o e-mail local
+  nunca foi verificado, e quem cadastrou esse e-mail mantinha a senha. Agora, nesse caso, o
+  orquestrador chama `discardLocalCredentials` antes de vincular.
+
+### Adicionado
+
+- `VnuvIdAdapter.isUserEmailVerified(user)`: se o e-mail da conta local foi verificado pelo app.
+- `VnuvIdAdapter.discardLocalCredentials(user)`: remove senha, MFA, dispositivos de confiança,
+  sessões e tokens antes do vínculo de uma conta não verificada.
+- Evento `linked` com `credentialsDiscarded: boolean`, para o app auditar o descarte.
+
+### Alterado
+
+- `completeVnuvIdLogin` devolve `{ ok: false, code: "EMAIL_UNVERIFIED" }` quando o perfil do
+  VNUV ID não tem e-mail verificado. Antes, só `handleVnuvIdCallback` fazia essa checagem.
+- `markUserEmailVerified` é chamado sempre no vínculo por e-mail (o perfil já chega verificado).
+
 ## [0.2.0] - 2026-11-11
 
 ### Adicionado

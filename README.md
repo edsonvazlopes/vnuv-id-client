@@ -14,9 +14,10 @@ Resolve, de forma idêntica em qualquer runtime (Node/Vercel ou Cloudflare Worke
 - Gerar `state` + par PKCE, montar a URL de autorização.
 - Trocar o `code` por tokens, verificar o `id_token` (assinatura/issuer/audience via JWKS
   remoto), buscar o perfil real no `/me` (userinfo) e conferir que o `sub` bate nos dois passos.
-- A política de auto-vínculo de conta: achar por `sub` → se não achar, achar por e-mail e
-  vincular (sem duplicar) ou criar conta nova → checar bloqueio de conta → checar MFA (nunca
-  pulado, seja qual for o método usado no VNUV ID) → só então criar sessão.
+- A política de auto-vínculo de conta (seção 12 do `PLANO_ECOSSISTEMA_VNUV.md`): recusar perfil
+  sem e-mail verificado no VNUV ID → achar por `sub` → se não achar, achar por e-mail e vincular
+  (sem duplicar), descartando antes as credenciais locais se a conta local nunca verificou o
+  e-mail → ou criar conta nova → checar bloqueio de conta → checar MFA → só então criar sessão.
 
 **Não resolve** (fica sempre no app cliente, por design):
 - Cookies de `state`/PKCE e a rota `/api/auth/vnuv-id/start`/`callback` em si.
@@ -30,7 +31,7 @@ Resolve, de forma idêntica em qualquer runtime (Node/Vercel ou Cloudflare Worke
 ```json
 {
   "dependencies": {
-    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.2.0"
+    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.3.0"
   }
 }
 ```
@@ -43,7 +44,7 @@ const nextConfig = {
 };
 ```
 
-Sempre fixe uma **tag exata** (`#v0.2.0`), nunca `#main` — assim atualizar de versão é um diff
+Sempre fixe uma **tag exata** (`#v0.3.0`), nunca `#main` — assim atualizar de versão é um diff
 de uma linha, revertível sem migração de dados.
 
 ## Uso
@@ -83,6 +84,11 @@ const adapter: VnuvIdAdapter<MeuUser> = {
   createUserWithExternalIdentity: (email, providerSub) =>
     db.user.createWithExternalIdentity(email, providerSub), // sem senha local
   markUserEmailVerified: (user) => db.user.markEmailVerified(user.id),
+  // Vínculo por e-mail só confia na conta local que provou o e-mail. Se não provou, o pacote
+  // chama discardLocalCredentials antes de vincular (evita sequestro de conta pré-criada).
+  isUserEmailVerified: (user) => user.emailVerifiedAt !== null,
+  discardLocalCredentials: (user) =>
+    db.user.discardCredentials(user.id), // senha, MFA, dispositivos de confiança, sessões, tokens
   isAccountLocked: (user) => Boolean(user.lockedUntil && user.lockedUntil > new Date()),
   // ctx.idpSecondFactor: o VNUV ID já pediu segundo fator nesta autenticação (`amr`).
   getMfaRequirement: (user, ctx) =>
