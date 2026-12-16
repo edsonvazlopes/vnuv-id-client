@@ -2,6 +2,23 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [0.4.0] - 2026-12-14
+
+### Adicionado
+
+- `createVnuvIdRoutes(options)`: rotas `start`, `callback` e `backchannelLogout` prontas sobre
+  `Request`/`Response` da Fetch API, sem dependência de framework. Cobre o cookie do fluxo
+  (`state`, PKCE, destino e propósito num único cookie httpOnly de 10 minutos), a validação do
+  `returnTo`, `purpose=force-login` (`prompt=login`), `purpose=signup` (`prompt=create`),
+  propósitos do app (`purposes`), `guard` para limite de taxa e o back-channel logout.
+- `safeReturnTo(value, fallback)`: aceita só caminho interno.
+- `vnuv-id-client/conformance`: `checkVnuvIdAdapterConformance(harness)`, suíte do contrato do
+  adapter para o app rodar contra o próprio banco de teste.
+
+### Compatibilidade
+
+- Nada muda para quem usa as peças avulsas ou o orquestrador direto.
+
 ## [0.3.0] - 2026-12-13
 
 Mudança incompatível: todo adapter precisa implementar dois métodos novos.

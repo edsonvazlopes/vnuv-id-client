@@ -18,20 +18,25 @@ Resolve, de forma idêntica em qualquer runtime (Node/Vercel ou Cloudflare Worke
   sem e-mail verificado no VNUV ID → achar por `sub` → se não achar, achar por e-mail e vincular
   (sem duplicar), descartando antes as credenciais locais se a conta local nunca verificou o
   e-mail → ou criar conta nova → checar bloqueio de conta → checar MFA → só então criar sessão.
+- As rotas `start`, `callback` e `backchannel-logout` (`createVnuvIdRoutes`, desde a v0.4.0):
+  cookie de `state`/PKCE, validação do destino de retorno, `prompt=login` depois de "Sair" e
+  verificação do Logout Token.
+- Uma suíte de conformidade do adapter (`vnuv-id-client/conformance`).
 
-**Não resolve** (fica sempre no app cliente, por design):
-- Cookies de `state`/PKCE e a rota `/api/auth/vnuv-id/start`/`callback` em si.
+**Não resolve** (fica no app cliente, por design):
 - O middleware/redirect automático quando a pessoa está deslogada (decisão de UX de cada app).
 - Como o app guarda usuário/sessão no seu próprio banco — isso é o `VnuvIdAdapter`.
-- Rate limiting, envio de e-mail, auditoria — use o hook opcional `onAuthEvent`.
-- Fluxos específicos de um app só (ex.: reautenticação sem senha do Nicho via `purpose=reauth`).
+- A resposta depois do login (cookie de sessão, tela de MFA), que o app monta em `onLoginResult`.
+- Limite de taxa, e-mail e auditoria: o app liga pelos ganchos `guard` e `onAuthEvent`.
+- O que um fluxo próprio do app faz com a identidade verificada (ex.: reautenticação do Nicho),
+  que entra em `purposes`.
 
 ## Instalação
 
 ```json
 {
   "dependencies": {
-    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.3.0"
+    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.4.0"
   }
 }
 ```
@@ -44,33 +49,25 @@ const nextConfig = {
 };
 ```
 
-Sempre fixe uma **tag exata** (`#v0.3.0`), nunca `#main` — assim atualizar de versão é um diff
+Sempre fixe uma **tag exata** (`#v0.4.0`), nunca `#main` — assim atualizar de versão é um diff
 de uma linha, revertível sem migração de dados.
 
 ## Uso
 
+Integrar um app são quatro passos: registrar o client, configurar três variáveis, implementar o
+adapter e criar três arquivos de rota de uma linha. Todos os apps do ecossistema usam Next.js;
+a camada de rotas usa só `Request`/`Response` da Fetch API e roda em Node, na Vercel e no
+Cloudflare Workers (OpenNext).
+
 ### 1. Registrar o client
 
-Ainda não há painel admin — registre rodando `scripts/register-oidc-client.ts` no repo
-`vnuv-id`. Guarde `VNUV_ID_ISSUER`, `VNUV_ID_CLIENT_ID`, `VNUV_ID_CLIENT_SECRET`.
+Ainda não há painel admin: registre rodando `scripts/register-oidc-client.ts` no repo
+`vnuv-id`, com `redirect_uri` do callback e `backchannel_logout_uri`. Guarde
+`VNUV_ID_ISSUER`, `VNUV_ID_CLIENT_ID` e `VNUV_ID_CLIENT_SECRET`.
 
-### 2. Rota `/api/auth/vnuv-id/start`
+### 2. Implementar o `VnuvIdAdapter`
 
-```ts
-import { createPkcePair, createState, buildAuthorizeUrl } from "vnuv-id-client";
-
-const state = createState();
-const { verifier, challenge } = await createPkcePair(); // async — usa Web Crypto
-// grave state/verifier em cookies httpOnly de uso único, TTL curto (~10min)
-
-const url = buildAuthorizeUrl(
-  { issuer: process.env.VNUV_ID_ISSUER!, clientId: process.env.VNUV_ID_CLIENT_ID! },
-  { state, codeChallenge: challenge, redirectUri: "https://seuapp.vnuv.net/api/auth/vnuv-id/callback" }
-);
-// redirecione pra `url`
-```
-
-### 3. Implementar o `VnuvIdAdapter`
+O adapter é a ponte entre o pacote e o banco e a sessão do app.
 
 ```ts
 import type { VnuvIdAdapter } from "vnuv-id-client";
@@ -100,47 +97,92 @@ const adapter: VnuvIdAdapter<MeuUser> = {
 };
 ```
 
-### 4. Rota `/api/auth/vnuv-id/callback`
-
-Caso comum (sem fluxo adicional específico do seu app):
+### 3. Montar as rotas
 
 ```ts
-import { handleVnuvIdCallback } from "vnuv-id-client";
+// src/vnuv-id.ts
+import { createVnuvIdRoutes } from "vnuv-id-client";
 
-const result = await handleVnuvIdCallback(
-  { issuer, clientId, clientSecret },
-  { code, codeVerifier, redirectUri },
-  adapter
-);
-
-if (!result.ok) {
-  // result.code: "EMAIL_UNVERIFIED" | "ACCOUNT_LOCKED" | "MFA_REQUIRED"
-}
+export const vnuvId = createVnuvIdRoutes({
+  config: {
+    issuer: process.env.VNUV_ID_ISSUER!,
+    clientId: process.env.VNUV_ID_CLIENT_ID!,
+    clientSecret: process.env.VNUV_ID_CLIENT_SECRET!,
+  },
+  redirectUri: "https://seuapp.vnuv.net/api/auth/vnuv-id/callback",
+  cookiePrefix: "seuapp",
+  adapter: (request) => criarAdapter(request), // uma instância por requisição
+  onLoginResult: (result, { returnTo }) => {
+    if (result.ok) return Response.redirect(new URL(returnTo, "https://seuapp.vnuv.net"), 302);
+    if (result.code === "MFA_REQUIRED") return redirecionarParaMfa(result.mfa.challengeToken);
+    return Response.redirect("https://seuapp.vnuv.net/login?error=" + result.code, 302);
+  },
+  revokeSessionsForSubject: (sub) => encerrarSessoesDoSub(sub),
+  guard: (request, route) => limiteDeTaxa(request, route), // opcional: Response interrompe
+});
 ```
 
-Se seu app precisa do `sub` verificado *antes* de decidir o que fazer (ex.: um fluxo de
-reautenticação de usuário já logado, como o Nicho tem), chame as peças separadas —
-`exchangeCodeForTokens` → `verifyVnuvIdToken` → `fetchVnuvIdUserinfo` → confira
-`profile.sub === sub` você mesmo → `completeVnuvIdLogin` — em vez do atalho.
+```ts
+// app/api/auth/vnuv-id/start/route.ts
+export const GET = (request: Request) => vnuvId.start(request);
+// app/api/auth/vnuv-id/callback/route.ts
+export const GET = (request: Request) => vnuvId.callback(request);
+// app/api/auth/vnuv-id/backchannel-logout/route.ts
+export const POST = (request: Request) => vnuvId.backchannelLogout(request);
+```
+
+O que as rotas fazem:
+
+- `start?returnTo=/caminho`: guarda `state`, verificador PKCE e destino num cookie httpOnly de
+  10 minutos (`{prefixo}_vnuv_oauth`) e redireciona ao VNUV ID. `purpose=force-login` manda
+  `prompt=login` (use depois de um "Sair" explícito); `purpose=signup` manda `prompt=create`.
+- `callback`: confere o `state`, troca o code, verifica o id_token, busca o `/me`, confere o
+  `sub` dos dois, recusa e-mail não verificado e aplica a política de conta
+  (`completeVnuvIdLogin`). Apaga o cookie do fluxo em toda resposta, inclusive nas de erro.
+  Erros vão para `onError` ou, por padrão, para `/login?error={código}`.
+- `backchannel-logout`: valida o Logout Token e chama `revokeSessionsForSubject`. Responde 200,
+  ou 400 para token inválido ou falha ao encerrar (OIDC Back-Channel Logout 1.0).
+- `returnTo` só aceita caminho interno; qualquer outra coisa vira `defaultReturnTo`.
+
+Fluxos extras com a identidade já verificada, como reautenticar antes de uma ação sensível,
+entram em `purposes`: `/start?purpose=reauth` termina em `purposes.reauth.complete(ctx)` em vez
+do login.
+
+### 4. Testes de conformidade do adapter
+
+O contrato do adapter tem uma suíte pronta. Rode no teste do app, contra o banco de teste:
+
+```ts
+import { checkVnuvIdAdapterConformance } from "vnuv-id-client/conformance";
+
+it("adapter do VNUV ID cumpre o contrato", async () => {
+  const failures = await checkVnuvIdAdapterConformance({
+    createAdapter: () => criarAdapter(),
+    uniqueEmail: (tag) => `conf-${tag}-${crypto.randomUUID()}@test.invalid`,
+    seedVerifiedUser, seedUnverifiedUserWithCredentials, seedLockedUser,
+    userId: (u) => u.id,
+    hasLocalCredentials, countSessions, countUsersByEmail, cleanup,
+  });
+  expect(failures).toEqual([]);
+});
+```
+
+Ela cobre conta nova, login repetido, vínculo com conta verificada (mantém a senha), vínculo
+com conta não verificada (perde todo acesso local) e conta bloqueada.
 
 ### 5. Redirect automático quando deslogado
 
 Fica no middleware/edge do seu app, não em `useEffect` (evita flash da tela antiga). Depois
-de um logout explícito, mande `prompt=login` no próximo authorize — senão a sessão do VNUV ID
-reautentica na hora e "Sair" parece quebrado.
+de um logout explícito, mande para `/api/auth/vnuv-id/start?purpose=force-login`: sem
+`prompt=login`, a sessão do VNUV ID reautentica na hora e "Sair" parece quebrado.
 
-### 6. Back-channel logout (`/api/auth/vnuv-id/backchannel-logout`)
+### Peças avulsas
 
-Registre o client com `backchannel_logout_uri`. O VNUV ID faz `POST` (form-urlencoded,
-campo `logout_token`) quando a pessoa sai, revoga uma sessão ou exclui a conta lá:
-
-```ts
-import { verifyVnuvIdLogoutToken } from "vnuv-id-client";
-
-const form = await req.formData();
-const { sub } = await verifyVnuvIdLogoutToken({ issuer, clientId }, String(form.get("logout_token")));
-// encerre as sessões locais do usuário vinculado a `sub`; responda 200 (ou 400 se inválido)
-```
+Quem precisar de outro desenho pode usar as funções de protocolo (`createState`,
+`createPkcePair`, `buildAuthorizeUrl`, `exchangeCodeForTokens`, `verifyVnuvIdToken`,
+`fetchVnuvIdUserinfo`, `verifyVnuvIdLogoutToken`) e o orquestrador (`completeVnuvIdLogin`,
+`handleVnuvIdCallback`). A política de conta continua no orquestrador: um app que dispensa a
+camada de rotas ainda chama `completeVnuvIdLogin`.
 
 ## Pitfalls já sofridos
 

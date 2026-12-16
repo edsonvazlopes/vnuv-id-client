@@ -19,3 +19,13 @@ export type {
   VnuvIdLoginResult,
 } from "./orchestrator";
 export { VNUV_PROVIDER, completeVnuvIdLogin, handleVnuvIdCallback } from "./orchestrator";
+
+export type {
+  VnuvIdLoginContext,
+  VnuvIdPurpose,
+  VnuvIdRouteErrorCode,
+  VnuvIdRouteName,
+  VnuvIdRoutes,
+  VnuvIdRoutesOptions,
+} from "./routes";
+export { createVnuvIdRoutes, safeReturnTo } from "./routes";
