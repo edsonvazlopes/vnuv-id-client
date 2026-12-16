@@ -37,7 +37,7 @@ Resolve, de forma idêntica em qualquer runtime (Node/Vercel ou Cloudflare Worke
 ```json
 {
   "dependencies": {
-    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.5.0"
+    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.6.0"
   }
 }
 ```
@@ -50,7 +50,7 @@ const nextConfig = {
 };
 ```
 
-Sempre fixe uma **tag exata** (`#v0.5.0`), nunca `#main` — assim atualizar de versão é um diff
+Sempre fixe uma **tag exata** (`#v0.6.0`), nunca `#main` — assim atualizar de versão é um diff
 de uma linha, revertível sem migração de dados.
 
 ## Uso
@@ -173,7 +173,8 @@ it("adapter do VNUV ID cumpre o contrato", async () => {
 
 Ela cobre conta nova, login repetido, vínculo com conta verificada (mantém a senha), vínculo
 com conta não verificada (perde todo acesso local), conta já vinculada a outro `sub` (recusa) e
-conta bloqueada.
+conta bloqueada. App que não guarda o e-mail da conta declara `storesEmail: false`: os cenários de
+vínculo saem, e outro `sub` com o mesmo e-mail precisa cair numa conta nova.
 
 ### 5. Redirect automático quando deslogado
 

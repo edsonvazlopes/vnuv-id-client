@@ -2,6 +2,19 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [0.6.0] - 2026-12-16
+
+### Adicionado
+
+- Suíte de conformidade para app que não guarda o e-mail da conta (`storesEmail: false`): os
+  cenários de vínculo por e-mail saem, e outro `sub` com o mesmo e-mail precisa cair numa conta
+  nova. `lockUser` opcional cobre o cenário de conta bloqueada nesses apps.
+- Aviso de harness incompleto quando um app que guarda e-mail não informa as funções de preparo.
+
+### Compatibilidade
+
+- Harnesses existentes continuam valendo: `storesEmail` é `true` por padrão.
+
 ## [0.5.0] - 2026-12-16
 
 Mudança incompatível: todo adapter precisa implementar `hasExternalIdentity`.
