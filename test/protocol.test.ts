@@ -103,7 +103,7 @@ describe("exchangeCodeForTokens", () => {
     });
 
     expect(result).toEqual({ id_token: "idt", access_token: "at" });
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("https://id.vnuv.net/api/oidc/token");
     const body = new URLSearchParams(init.body as string);
     expect(body.get("grant_type")).toBe("authorization_code");
@@ -156,7 +156,7 @@ describe("fetchVnuvIdUserinfo", () => {
       emailVerified: true,
       name: "Pessoa",
     });
-    const [, init] = fetchMock.mock.calls[0];
+    const [, init] = fetchMock.mock.calls[0]!;
     expect(init.headers.Authorization).toBe("Bearer access-token");
   });
 

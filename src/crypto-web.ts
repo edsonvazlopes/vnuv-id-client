@@ -23,6 +23,7 @@ export function timingSafeEqualStr(a: string, b: string): boolean {
   const bytesB = new TextEncoder().encode(b);
   if (bytesA.length !== bytesB.length) return false;
   let diff = 0;
-  for (let i = 0; i < bytesA.length; i++) diff |= bytesA[i] ^ bytesB[i];
+  // `?? 0` só satisfaz noUncheckedIndexedAccess: os comprimentos já são iguais aqui.
+  for (let i = 0; i < bytesA.length; i++) diff |= (bytesA[i] ?? 0) ^ (bytesB[i] ?? 0);
   return diff === 0;
 }

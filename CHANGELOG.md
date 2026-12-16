@@ -11,6 +11,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   nova. `lockUser` opcional cobre o cenário de conta bloqueada nesses apps.
 - Aviso de harness incompleto quando um app que guarda e-mail não informa as funções de preparo.
 
+### Corrigido
+
+- O código-fonte compila em apps com `noUncheckedIndexedAccess` (o pacote é consumido como
+  TypeScript cru e herda a configuração do app). O `tsconfig` do pacote passa a usar a mesma
+  regra.
+
 ### Compatibilidade
 
 - Harnesses existentes continuam valendo: `storesEmail` é `true` por padrão.

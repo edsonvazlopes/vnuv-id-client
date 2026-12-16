@@ -99,7 +99,7 @@ async function begin(routes: ReturnType<typeof setup>["routes"], query = "") {
   const res = await routes.start(new Request(`https://app.test/api/auth/vnuv-id/start${query}`));
   const authorize = new URL(res.headers.get("Location")!);
   const cookie = res.headers.get("Set-Cookie")!;
-  return { res, authorize, state: authorize.searchParams.get("state")!, cookie: cookie.split(";")[0] };
+  return { res, authorize, state: authorize.searchParams.get("state")!, cookie: cookie.split(";")[0] ?? "" };
 }
 
 function callbackRequest(state: string, cookie: string | null, extra = "") {
