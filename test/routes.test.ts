@@ -68,6 +68,7 @@ function memoryAdapter(): VnuvIdAdapter<U> & { sessions: string[] } {
     },
     markUserEmailVerified: async () => {},
     isUserEmailVerified: () => true,
+    hasExternalIdentity: () => false,
     discardLocalCredentials: async () => {},
     isAccountLocked: () => false,
     getMfaRequirement: () => null,

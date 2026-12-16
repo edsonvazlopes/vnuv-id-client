@@ -15,9 +15,10 @@ Resolve, de forma idêntica em qualquer runtime (Node/Vercel ou Cloudflare Worke
 - Trocar o `code` por tokens, verificar o `id_token` (assinatura/issuer/audience via JWKS
   remoto), buscar o perfil real no `/me` (userinfo) e conferir que o `sub` bate nos dois passos.
 - A política de auto-vínculo de conta (seção 12 do `PLANO_ECOSSISTEMA_VNUV.md`): recusar perfil
-  sem e-mail verificado no VNUV ID → achar por `sub` → se não achar, achar por e-mail e vincular
-  (sem duplicar), descartando antes as credenciais locais se a conta local nunca verificou o
-  e-mail → ou criar conta nova → checar bloqueio de conta → checar MFA → só então criar sessão.
+  sem e-mail verificado no VNUV ID → achar por `sub` → se não achar, achar por e-mail; recusar
+  (`IDENTITY_CONFLICT`) se essa conta já é de outro `sub`, ou vincular (sem duplicar),
+  descartando antes as credenciais locais se a conta local nunca verificou o e-mail → ou criar
+  conta nova → checar bloqueio de conta → checar MFA → só então criar sessão.
 - As rotas `start`, `callback` e `backchannel-logout` (`createVnuvIdRoutes`, desde a v0.4.0):
   cookie de `state`/PKCE, validação do destino de retorno, `prompt=login` depois de "Sair" e
   verificação do Logout Token.
@@ -36,7 +37,7 @@ Resolve, de forma idêntica em qualquer runtime (Node/Vercel ou Cloudflare Worke
 ```json
 {
   "dependencies": {
-    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.4.0"
+    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.5.0"
   }
 }
 ```
@@ -49,7 +50,7 @@ const nextConfig = {
 };
 ```
 
-Sempre fixe uma **tag exata** (`#v0.4.0`), nunca `#main` — assim atualizar de versão é um diff
+Sempre fixe uma **tag exata** (`#v0.5.0`), nunca `#main` — assim atualizar de versão é um diff
 de uma linha, revertível sem migração de dados.
 
 ## Uso
@@ -84,6 +85,9 @@ const adapter: VnuvIdAdapter<MeuUser> = {
   // Vínculo por e-mail só confia na conta local que provou o e-mail. Se não provou, o pacote
   // chama discardLocalCredentials antes de vincular (evita sequestro de conta pré-criada).
   isUserEmailVerified: (user) => user.emailVerifiedAt !== null,
+  // Conta já ligada a outro sub não é vinculada por e-mail (e-mail reaproveitado depois de uma
+  // exclusão no VNUV ID): o login devolve IDENTITY_CONFLICT.
+  hasExternalIdentity: (user) => db.externalIdentity.existsForUser(user.id),
   discardLocalCredentials: (user) =>
     db.user.discardCredentials(user.id), // senha, MFA, dispositivos de confiança, sessões, tokens
   isAccountLocked: (user) => Boolean(user.lockedUntil && user.lockedUntil > new Date()),
@@ -168,7 +172,8 @@ it("adapter do VNUV ID cumpre o contrato", async () => {
 ```
 
 Ela cobre conta nova, login repetido, vínculo com conta verificada (mantém a senha), vínculo
-com conta não verificada (perde todo acesso local) e conta bloqueada.
+com conta não verificada (perde todo acesso local), conta já vinculada a outro `sub` (recusa) e
+conta bloqueada.
 
 ### 5. Redirect automático quando deslogado
 

@@ -9,6 +9,9 @@ import { completeVnuvIdLogin, type VnuvIdAdapter } from "./orchestrator";
  *   const failures = await checkVnuvIdAdapterConformance(harness);
  *   expect(failures).toEqual([]);
  *
+ * Cenários: conta nova e login repetido, vínculo com conta verificada, vínculo com conta não
+ * verificada, conta já vinculada a outro `sub` e conta bloqueada.
+ *
  * Cada cenário usa e-mails e `sub` únicos (prefixo `harness.uniqueEmail`), então pode rodar num
  * banco compartilhado com outros testes. Limpeza fica com o app (`harness.cleanup`).
  */
@@ -103,6 +106,19 @@ export async function checkVnuvIdAdapterConformance<TUser>(
       if (!result.ok) return fail(`login devolveu ${result.code}; o MFA de quem cadastrou não pode travar o dono`);
       if (harness.userId(result.user) !== id) fail("não vinculou à conta existente");
       if (await harness.hasLocalCredentials(id)) fail("acesso local de quem cadastrou continuou depois do vínculo");
+    });
+
+    await scenario("conta já vinculada a outro sub (e-mail reaproveitado)", async (fail) => {
+      const e = email("reaproveitado");
+      const first = await completeVnuvIdLogin(profileFor(e, `conf-reap-antigo-${nonce}`), await harness.createAdapter());
+      if (!first.ok) return fail(`primeiro login devolveu ${first.code}`);
+      const id = harness.userId(first.user);
+      const sessionsBefore = await harness.countSessions(id);
+      const second = await completeVnuvIdLogin(profileFor(e, `conf-reap-novo-${nonce}`), await harness.createAdapter());
+      if (second.ok || second.code !== "IDENTITY_CONFLICT") {
+        fail("outro sub com o mesmo e-mail entrou na conta já vinculada; esperado IDENTITY_CONFLICT");
+      }
+      if ((await harness.countSessions(id)) !== sessionsBefore) fail("o outro sub recebeu sessão na conta");
     });
 
     await scenario("conta bloqueada", async (fail) => {

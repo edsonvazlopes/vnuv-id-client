@@ -105,6 +105,7 @@ function adapterWith(user: U, overrides: Partial<VnuvIdAdapter<U>> = {}): VnuvId
     createUserWithExternalIdentity: async () => user,
     markUserEmailVerified: async () => {},
     isUserEmailVerified: () => true,
+    hasExternalIdentity: () => false,
     discardLocalCredentials: async () => {},
     isAccountLocked: () => false,
     getMfaRequirement: (u, ctx) => (u.mfa && !ctx.idpSecondFactor ? { challengeToken: "c" } : null),

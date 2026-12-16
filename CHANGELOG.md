@@ -2,6 +2,22 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [0.5.0] - 2026-12-16
+
+Mudança incompatível: todo adapter precisa implementar `hasExternalIdentity`.
+
+### Corrigido
+
+- E-mail reaproveitado depois de exclusão no VNUV ID. Quem cria uma conta nova no VNUV ID com o
+  e-mail de uma conta excluída tem outro `sub`; o vínculo por e-mail entregava a essa pessoa a
+  conta antiga do app. Agora o vínculo por e-mail só vale para conta sem identidade do VNUV ID.
+
+### Adicionado
+
+- `VnuvIdAdapter.hasExternalIdentity(user)`.
+- Resultado `{ ok: false, code: "IDENTITY_CONFLICT" }` e evento `identity_conflict`.
+- Cenário "conta já vinculada a outro sub" na suíte de conformidade.
+
 ## [0.4.0] - 2026-12-14
 
 ### Adicionado

@@ -58,6 +58,10 @@ class FakeAdapter implements VnuvIdAdapter<FakeUser> {
     this.identities.set(providerSub, user.id);
   }
 
+  hasExternalIdentity(user: FakeUser) {
+    return [...this.identities.values()].includes(user.id);
+  }
+
   isUserEmailVerified(user: FakeUser) {
     return user.emailVerifiedAt !== null;
   }
@@ -162,6 +166,20 @@ describe("completeVnuvIdLogin", () => {
     // O MFA configurado por quem cadastrou não pode travar o dono do e-mail.
     expect(adapter.sessions).toEqual(["user-unverified"]);
     expect(adapter.events[0]).toMatchObject({ type: "linked", credentialsDiscarded: true });
+  });
+
+  it("recusa vincular por e-mail uma conta já ligada a outro sub (e-mail reaproveitado depois de exclusão)", async () => {
+    const adapter = new FakeAdapter();
+    const first = await completeVnuvIdLogin(makeProfile({ sub: "sub-antigo" }), adapter);
+    expect(first).toMatchObject({ ok: true, event: "signup" });
+
+    const result = await completeVnuvIdLogin(makeProfile({ sub: "sub-novo" }), adapter);
+
+    expect(result).toEqual({ ok: false, code: "IDENTITY_CONFLICT" });
+    expect(adapter.identities.get("sub-novo")).toBeUndefined();
+    expect(adapter.users.size).toBe(1);
+    expect(adapter.sessions).toHaveLength(1); // só a do primeiro login
+    expect(adapter.events.at(-1)?.type).toBe("identity_conflict");
   });
 
   it("recusa perfil com e-mail não verificado no VNUV ID, sem procurar nem criar conta", async () => {

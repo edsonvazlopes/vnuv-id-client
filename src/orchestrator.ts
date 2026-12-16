@@ -28,6 +28,13 @@ export interface VnuvIdAdapter<TUser = unknown> {
    */
   isUserEmailVerified(user: TUser): Promise<boolean> | boolean;
   /**
+   * Se a conta local já está vinculada a alguma identidade do VNUV ID. O vínculo por e-mail só
+   * vale para conta que ainda não tem identidade (conta anterior ao VNUV ID). Conta já vinculada a
+   * outro `sub` é recusada: depois que alguém exclui a conta no VNUV ID, o e-mail fica livre, e uma
+   * conta nova com o mesmo e-mail herdaria os dados da antiga.
+   */
+  hasExternalIdentity(user: TUser): Promise<boolean> | boolean;
+  /**
    * Chamado antes de vincular uma conta local cujo e-mail nunca foi verificado: quem fez o
    * cadastro não provou ser dono do e-mail. Deve remover tudo o que dá acesso à conta sem passar
    * pelo VNUV ID: senha, MFA (segredo e códigos de recuperação), dispositivos de confiança,
@@ -60,12 +67,14 @@ export type VnuvIdAuthEvent<TUser> =
   | { type: "signup"; user: TUser }
   | { type: "linked"; user: TUser; credentialsDiscarded: boolean }
   | { type: "login"; user: TUser }
+  | { type: "identity_conflict"; user: TUser }
   | { type: "account_locked"; user: TUser }
   | { type: "mfa_required"; user: TUser };
 
 export type VnuvIdLoginResult<TUser> =
   | { ok: true; user: TUser; event: "login" | "signup" | "linked" }
   | { ok: false; code: "EMAIL_UNVERIFIED" }
+  | { ok: false; code: "IDENTITY_CONFLICT" }
   | { ok: false; code: "ACCOUNT_LOCKED" }
   | { ok: false; code: "MFA_REQUIRED"; mfa: MfaRequirement };
 
@@ -99,6 +108,14 @@ export async function completeVnuvIdLogin<TUser>(
 
   if (!user) {
     const existingByEmail = await adapter.findUserByEmail(profile.email);
+
+    if (existingByEmail && (await adapter.hasExternalIdentity(existingByEmail))) {
+      // A conta com este e-mail já pertence a outra identidade do VNUV ID (outro `sub`): o e-mail
+      // foi liberado por uma exclusão de conta e reaproveitado. Vincular entregaria a conta antiga
+      // a quem chegou agora. Resolver exige ação de quem administra o app.
+      await emit(adapter, { type: "identity_conflict", user: existingByEmail });
+      return { ok: false, code: "IDENTITY_CONFLICT" };
+    }
 
     if (existingByEmail) {
       // Vínculo automático por e-mail (seção 12 do PLANO_ECOSSISTEMA_VNUV.md): o e-mail está

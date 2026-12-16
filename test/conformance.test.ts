@@ -27,6 +27,7 @@ function harnessWith(opts: { discardWorks?: boolean; reportsVerified?: (u: U) =>
       return u;
     },
     markUserEmailVerified: async (u) => void (u.verified = true),
+    hasExternalIdentity: (u) => [...identities.values()].includes(u.id),
     isUserEmailVerified: (u) => (opts.reportsVerified ?? ((x: U) => x.verified))(u),
     discardLocalCredentials: async (u) => {
       if (opts.discardWorks !== false) u.password = null;
