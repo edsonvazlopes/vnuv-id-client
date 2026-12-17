@@ -54,6 +54,18 @@ describe("verifyVnuvIdToken — amr", () => {
   });
 });
 
+describe("verifyVnuvIdToken — auth_time", () => {
+  it("devolve authTime quando o IdP informa", async () => {
+    const token = await sign({ sub: "s1", auth_time: 1_800_000_000 });
+    await expect(verifyVnuvIdToken(config, token)).resolves.toEqual({ sub: "s1", amr: [], authTime: 1_800_000_000 });
+  });
+
+  it("ignora auth_time que não é número", async () => {
+    const token = await sign({ sub: "s1", auth_time: "ontem" });
+    await expect(verifyVnuvIdToken(config, token)).resolves.toEqual({ sub: "s1", amr: [] });
+  });
+});
+
 describe("verifyVnuvIdToken — nonce", () => {
   it("aceita o nonce igual ao enviado", async () => {
     const token = await sign({ sub: "s1", nonce: "n1" });

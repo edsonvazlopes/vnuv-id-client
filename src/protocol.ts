@@ -106,7 +106,7 @@ export async function verifyVnuvIdToken(
   config: Pick<VnuvIdConfig, "issuer" | "clientId">,
   idToken: string,
   opts: { nonce?: string } = {}
-): Promise<{ sub: string; amr: string[] }> {
+): Promise<{ sub: string; amr: string[]; authTime?: number }> {
   const { payload } = await jwtVerify(idToken, getJwks(config.issuer), {
     issuer: normalizeIssuer(config.issuer),
     audience: config.clientId,
@@ -130,7 +130,11 @@ export async function verifyVnuvIdToken(
     ? payload.amr.filter((m): m is string => typeof m === "string")
     : [];
 
-  return { sub, amr };
+  // `auth_time` (OIDC Core, seção 2): quando a pessoa digitou a credencial no VNUV ID. O
+  // oidc-provider só o inclui quando o authorize pede `max_age` (ver `reauthenticate` nas rotas).
+  const authTime = typeof payload.auth_time === "number" ? payload.auth_time : undefined;
+
+  return authTime === undefined ? { sub, amr } : { sub, amr, authTime };
 }
 
 /** Métodos de `amr` (RFC 8176) que contam como segundo fator. */

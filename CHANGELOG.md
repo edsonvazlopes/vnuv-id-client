@@ -2,6 +2,24 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [0.8.0] - 2026-12-17
+
+### Adicionado
+
+- `reauthenticate: { maxAgeSeconds }` em `VnuvIdPurpose`. O `start` pede `prompt=login` e
+  `max_age=0` no authorize, e o `callback` só chama `complete` se o `id_token` trouxer
+  `auth_time` de no máximo `maxAgeSeconds` atrás (com 60 segundos de tolerância de relógio para
+  o futuro); senão responde o erro novo `reauth_required`. A conferência do `auth_time` vale
+  mesmo se alguém tirar o `prompt` da URL: a sessão SSO antiga traz um `auth_time` velho.
+- `authTime` no contexto do `complete` e no retorno de `verifyVnuvIdToken` (claim `auth_time`,
+  presente quando o authorize pede `max_age`).
+
+### Compatibilidade
+
+- Purpose sem `reauthenticate` continua igual: aceita a sessão SSO, como na 0.7.0.
+- `VnuvIdRouteErrorCode` ganhou `reauth_required`; um `onError` com `switch` exaustivo precisa do
+  caso novo.
+
 ## [0.7.0] - 2026-12-17
 
 ### Adicionado

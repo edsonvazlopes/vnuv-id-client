@@ -156,6 +156,24 @@ Fluxos extras com a identidade já verificada, como reautenticar antes de uma a�
 entram em `purposes`: `/start?purpose=reauth` termina em `purposes.reauth.complete(ctx)` em vez
 do login.
 
+Para que a reautenticação peça a senha de novo, mesmo com a sessão do VNUV ID aberta, declare
+`reauthenticate` no purpose:
+
+```ts
+purposes: {
+  reauth: {
+    reauthenticate: { maxAgeSeconds: 300 },
+    async complete({ profile, authTime }) {
+      // confira que profile.sub é a conta da sessão local e emita a prova de reautenticação
+    },
+  },
+},
+```
+
+O authorize sai com `prompt=login` e `max_age=0`, e o callback só chama `complete` se o
+`id_token` trouxer `auth_time` de no máximo `maxAgeSeconds` atrás; senão responde
+`reauth_required`. Sem `reauthenticate`, o purpose aceita a sessão SSO como está.
+
 ### 4. Testes de conformidade do adapter
 
 O contrato do adapter tem uma suíte pronta. Rode no teste do app, contra o banco de teste:

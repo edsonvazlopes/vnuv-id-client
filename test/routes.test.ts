@@ -258,6 +258,57 @@ describe("callback", () => {
     expect(res.headers.get("Set-Cookie")).toContain("Max-Age=0");
   });
 
+  describe("purpose com reauthenticate", () => {
+    const now = () => Math.floor(Date.now() / 1000);
+
+    function reauthSetup() {
+      const complete = vi.fn((_ctx: { authTime?: number }) => new Response("reauth ok"));
+      const { routes } = setup({ purposes: { reauth: { reauthenticate: { maxAgeSeconds: 300 }, complete } } });
+      return { routes, complete };
+    }
+
+    it("pede prompt=login e max_age=0 no authorize", async () => {
+      const { routes } = reauthSetup();
+      const { authorize } = await begin(routes, "?purpose=reauth");
+      expect(authorize.searchParams.get("prompt")).toBe("login");
+      expect(authorize.searchParams.get("max_age")).toBe("0");
+    });
+
+    it("aceita auth_time recente e o entrega ao complete", async () => {
+      const { routes, complete } = reauthSetup();
+      const { state, cookie } = await begin(routes, "?purpose=reauth");
+      const authTime = now() - 10;
+      idTokenClaims = { ...idTokenClaims, auth_time: authTime };
+      const res = await routes.callback(callbackRequest(state, cookie));
+      expect(await res.text()).toBe("reauth ok");
+      expect(complete.mock.calls[0]?.[0]).toMatchObject({ authTime });
+    });
+
+    it.each([
+      ["sem auth_time (prompt tirado da URL, sessão SSO)", undefined],
+      ["auth_time antigo", -3600],
+      ["auth_time no futuro além da tolerância", 600],
+    ])("recusa %s com reauth_required", async (_label, offset) => {
+      const { routes, complete } = reauthSetup();
+      const { state, cookie } = await begin(routes, "?purpose=reauth");
+      if (offset !== undefined) idTokenClaims = { ...idTokenClaims, auth_time: now() + offset };
+      const res = await routes.callback(callbackRequest(state, cookie));
+      expect(res.headers.get("Location")).toBe("/login?error=reauth_required");
+      expect(complete).not.toHaveBeenCalled();
+      expect(res.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    });
+
+    it("purpose sem reauthenticate não muda o authorize nem confere auth_time", async () => {
+      const complete = vi.fn(() => new Response("ok"));
+      const { routes } = setup({ purposes: { outro: { complete } } });
+      const { authorize, state, cookie } = await begin(routes, "?purpose=outro");
+      expect(authorize.searchParams.get("prompt")).toBeNull();
+      expect(authorize.searchParams.get("max_age")).toBeNull();
+      await routes.callback(callbackRequest(state, cookie));
+      expect(complete).toHaveBeenCalled();
+    });
+  });
+
   it("purpose desconhecido no start cai no login comum", async () => {
     const { routes, adapter } = setup();
     const { state, cookie } = await begin(routes, "?purpose=qualquer");

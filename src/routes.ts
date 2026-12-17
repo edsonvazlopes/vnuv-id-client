@@ -26,7 +26,9 @@ export type VnuvIdRouteErrorCode =
   | "invalid_request"
   | "state_mismatch"
   | "exchange_failed"
-  | "email_unverified";
+  | "email_unverified"
+  /** `purpose` com `reauthenticate`: o `id_token` não comprova uma autenticação recente. */
+  | "reauth_required";
 
 export type VnuvIdRouteName = "start" | "callback" | "backchannel-logout";
 
@@ -44,7 +46,15 @@ export type VnuvIdLoginContext = {
 export type VnuvIdPurpose = {
   /** Opcional: impede o início do fluxo (ex.: exige sessão local). Devolva uma Response para parar. */
   start?(request: Request): Promise<Response | null> | Response | null;
-  complete(ctx: VnuvIdLoginContext & { amr: string[] }): Promise<Response> | Response;
+  /**
+   * Exige que a pessoa se autentique de novo no VNUV ID, mesmo com a sessão SSO aberta. O
+   * authorize sai com `prompt=login` e `max_age=0`, e o callback recusa (`reauth_required`) o
+   * `id_token` sem `auth_time` ou com `auth_time` mais antigo que `maxAgeSeconds`. A conferência
+   * do `auth_time` é a garantia: quem tirar o `prompt` da URL entra pela sessão SSO antiga e é
+   * recusado.
+   */
+  reauthenticate?: { maxAgeSeconds: number };
+  complete(ctx: VnuvIdLoginContext & { amr: string[]; authTime?: number }): Promise<Response> | Response;
 };
 
 export interface VnuvIdRoutesOptions<TUser> {
@@ -177,6 +187,15 @@ function json(body: Record<string, string>, status: number): Response {
   });
 }
 
+// Tolerância para relógios fora de sincronia entre o VNUV ID e o app.
+const CLOCK_SKEW_SECONDS = 60;
+
+function isRecentAuthentication(authTime: number | undefined, maxAgeSeconds: number): boolean {
+  if (authTime === undefined) return false;
+  const now = Math.floor(Date.now() / 1000);
+  return authTime <= now + CLOCK_SKEW_SECONDS && now - authTime <= maxAgeSeconds;
+}
+
 export function createVnuvIdRoutes<TUser>(options: VnuvIdRoutesOptions<TUser>): VnuvIdRoutes {
   const cookieName = `${options.cookiePrefix}_vnuv_oauth`;
   const cookiePath = options.cookiePath ?? "/api/auth/vnuv-id";
@@ -220,6 +239,10 @@ export function createVnuvIdRoutes<TUser>(options: VnuvIdRoutesOptions<TUser>): 
     // na hora e o "Sair" parece quebrado. signup: abre direto a tela de criar conta.
     if (purpose === "force-login") authorize.searchParams.set("prompt", "login");
     if (purpose === "signup") authorize.searchParams.set("prompt", "create");
+    if (custom?.reauthenticate) {
+      authorize.searchParams.set("prompt", "login");
+      authorize.searchParams.set("max_age", "0");
+    }
 
     const flow = encodeFlow({ state, nonce, verifier, returnTo, purpose });
     return withCookie(
@@ -251,6 +274,7 @@ export function createVnuvIdRoutes<TUser>(options: VnuvIdRoutesOptions<TUser>): 
 
     let profile: VnuvIdProfile;
     let amr: string[];
+    let authTime: number | undefined;
     try {
       const tokens = await exchangeCodeForTokens(options.config, {
         code,
@@ -259,6 +283,7 @@ export function createVnuvIdRoutes<TUser>(options: VnuvIdRoutesOptions<TUser>): 
       });
       const verified = await verifyVnuvIdToken(options.config, tokens.id_token, { nonce: flow.nonce });
       amr = verified.amr;
+      authTime = verified.authTime;
       // id_token não traz e-mail nem nome: vêm do /me, e o sub dos dois tem que ser o mesmo.
       profile = await fetchVnuvIdUserinfo(options.config, tokens.access_token);
       if (profile.sub !== verified.sub) throw new Error("sub do userinfo diferente do id_token");
@@ -270,7 +295,12 @@ export function createVnuvIdRoutes<TUser>(options: VnuvIdRoutesOptions<TUser>): 
 
     const returnTo = safeReturnTo(flow.returnTo, defaultReturnTo);
     const custom = purposes[flow.purpose];
-    if (custom) return custom.complete({ request, returnTo, profile, amr });
+    if (custom) {
+      if (custom.reauthenticate && !isRecentAuthentication(authTime, custom.reauthenticate.maxAgeSeconds)) {
+        return fail("reauth_required", request);
+      }
+      return custom.complete({ request, returnTo, profile, amr, authTime });
+    }
 
     const adapter = await options.adapter(request);
     const result = await completeVnuvIdLogin(profile, adapter, { remember: false, amr });
