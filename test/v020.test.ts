@@ -54,6 +54,25 @@ describe("verifyVnuvIdToken — amr", () => {
   });
 });
 
+describe("verifyVnuvIdToken — nonce", () => {
+  it("aceita o nonce igual ao enviado", async () => {
+    const token = await sign({ sub: "s1", nonce: "n1" });
+    await expect(verifyVnuvIdToken(config, token, { nonce: "n1" })).resolves.toMatchObject({ sub: "s1" });
+  });
+
+  it("recusa nonce diferente ou ausente quando esperado", async () => {
+    const other = await sign({ sub: "s1", nonce: "outro" });
+    await expect(verifyVnuvIdToken(config, other, { nonce: "n1" })).rejects.toThrow(/nonce/);
+    const missing = await sign({ sub: "s1" });
+    await expect(verifyVnuvIdToken(config, missing, { nonce: "n1" })).rejects.toThrow(/nonce/);
+  });
+
+  it("sem nonce esperado, não confere (chamadas avulsas antigas)", async () => {
+    const token = await sign({ sub: "s1", nonce: "qualquer" });
+    await expect(verifyVnuvIdToken(config, token)).resolves.toMatchObject({ sub: "s1" });
+  });
+});
+
 describe("idpUsedSecondFactor", () => {
   it("reconhece segundo fator", () => {
     expect(idpUsedSecondFactor(["pwd", "otp"])).toBe(true);

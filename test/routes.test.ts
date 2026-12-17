@@ -99,6 +99,8 @@ async function begin(routes: ReturnType<typeof setup>["routes"], query = "") {
   const res = await routes.start(new Request(`https://app.test/api/auth/vnuv-id/start${query}`));
   const authorize = new URL(res.headers.get("Location")!);
   const cookie = res.headers.get("Set-Cookie")!;
+  // O VNUV ID devolve no id_token o nonce recebido no authorize.
+  idTokenClaims = { ...idTokenClaims, nonce: authorize.searchParams.get("nonce") };
   return { res, authorize, state: authorize.searchParams.get("state")!, cookie: cookie.split(";")[0] ?? "" };
 }
 
@@ -206,6 +208,25 @@ describe("callback", () => {
     const res = await routes.callback(callbackRequest(state, cookie));
     expect(await res.text()).toBe("exchange_failed");
     expect(onError.mock.calls[0]?.[1].error).toBeInstanceOf(Error);
+  });
+
+  it("id_token com nonce diferente do enviado: exchange_failed, sem sessão", async () => {
+    const { routes, adapter } = setup();
+    const { state, cookie, authorize } = await begin(routes);
+    expect(authorize.searchParams.get("nonce")).toBeTruthy();
+    idTokenClaims = { ...idTokenClaims, nonce: "nonce-de-outra-tentativa" };
+    const res = await routes.callback(callbackRequest(state, cookie));
+    expect(res.headers.get("Location")).toBe("/login?error=exchange_failed");
+    expect(adapter.sessions).toEqual([]);
+  });
+
+  it("cookie de fluxo sem nonce (gravado antes da v0.7.0): state_mismatch", async () => {
+    const { routes } = setup();
+    const { state } = await begin(routes);
+    const legacy = btoa(JSON.stringify({ state, verifier: "v", returnTo: "/", purpose: "login" }))
+      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const res = await routes.callback(callbackRequest(state, `app_vnuv_oauth=${legacy}`));
+    expect(res.headers.get("Location")).toBe("/login?error=state_mismatch");
   });
 
   it("sub do userinfo diferente do id_token: exchange_failed", async () => {

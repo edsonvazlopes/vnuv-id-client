@@ -79,6 +79,12 @@ describe("buildAuthorizeUrl", () => {
     });
     expect(new URL(url).searchParams.get("scope")).toBe("openid email");
   });
+
+  it("envia nonce só quando informado", () => {
+    const base = { state: "s", codeChallenge: "c", redirectUri: "https://app.vnuv.net/callback" };
+    expect(new URL(buildAuthorizeUrl(config, base)).searchParams.has("nonce")).toBe(false);
+    expect(new URL(buildAuthorizeUrl(config, { ...base, nonce: "n1" })).searchParams.get("nonce")).toBe("n1");
+  });
 });
 
 describe("exchangeCodeForTokens", () => {

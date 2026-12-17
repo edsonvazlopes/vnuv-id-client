@@ -1,6 +1,7 @@
 import type { VnuvIdConfig, VnuvIdProfile } from "./protocol";
 import {
   buildAuthorizeUrl,
+  createNonce,
   createPkcePair,
   createState,
   exchangeCodeForTokens,
@@ -84,7 +85,7 @@ export interface VnuvIdRoutes {
 }
 
 /** Fluxo temporário guardado num único cookie httpOnly entre `start` e `callback`. */
-type FlowState = { state: string; verifier: string; returnTo: string; purpose: string };
+type FlowState = { state: string; nonce: string; verifier: string; returnTo: string; purpose: string };
 
 const FLOW_MAX_AGE_SECONDS = 600;
 const BUILTIN_PURPOSES = new Set(["login", "force-login", "signup"]);
@@ -123,6 +124,7 @@ function decodeFlow(value: string): FlowState | null {
     const flow = JSON.parse(new TextDecoder().decode(bytes)) as Partial<FlowState>;
     if (
       typeof flow.state !== "string" ||
+      typeof flow.nonce !== "string" ||
       typeof flow.verifier !== "string" ||
       typeof flow.returnTo !== "string" ||
       typeof flow.purpose !== "string"
@@ -207,18 +209,19 @@ export function createVnuvIdRoutes<TUser>(options: VnuvIdRoutesOptions<TUser>): 
     }
 
     const state = createState();
+    const nonce = createNonce();
     const { verifier, challenge } = await createPkcePair();
     const returnTo = safeReturnTo(url.searchParams.get("returnTo"), defaultReturnTo);
 
     const authorize = new URL(
-      buildAuthorizeUrl(options.config, { state, codeChallenge: challenge, redirectUri: options.redirectUri })
+      buildAuthorizeUrl(options.config, { state, nonce, codeChallenge: challenge, redirectUri: options.redirectUri })
     );
     // force-login: depois de um "Sair" explícito, sem isso a sessão SSO do VNUV ID entra de novo
     // na hora e o "Sair" parece quebrado. signup: abre direto a tela de criar conta.
     if (purpose === "force-login") authorize.searchParams.set("prompt", "login");
     if (purpose === "signup") authorize.searchParams.set("prompt", "create");
 
-    const flow = encodeFlow({ state, verifier, returnTo, purpose });
+    const flow = encodeFlow({ state, nonce, verifier, returnTo, purpose });
     return withCookie(
       redirect(authorize.toString()),
       serializeCookie(cookieName, flow, { path: cookiePath, secure, maxAge: FLOW_MAX_AGE_SECONDS })
@@ -254,7 +257,7 @@ export function createVnuvIdRoutes<TUser>(options: VnuvIdRoutesOptions<TUser>): 
         codeVerifier: flow.verifier,
         redirectUri: options.redirectUri,
       });
-      const verified = await verifyVnuvIdToken(options.config, tokens.id_token);
+      const verified = await verifyVnuvIdToken(options.config, tokens.id_token, { nonce: flow.nonce });
       amr = verified.amr;
       // id_token não traz e-mail nem nome: vêm do /me, e o sub dos dois tem que ser o mesmo.
       profile = await fetchVnuvIdUserinfo(options.config, tokens.access_token);

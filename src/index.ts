@@ -1,6 +1,7 @@
 export type { VnuvIdConfig, VnuvIdProfile } from "./protocol";
 export {
   buildAuthorizeUrl,
+  createNonce,
   createPkcePair,
   createState,
   exchangeCodeForTokens,

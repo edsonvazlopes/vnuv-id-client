@@ -173,6 +173,8 @@ export type VnuvIdCallbackParams = {
   code: string;
   codeVerifier: string;
   redirectUri: string;
+  /** Nonce enviado no authorize. Recomendado: sem ele, o id_token não é amarrado à tentativa. */
+  nonce?: string;
 };
 
 /**
@@ -194,7 +196,7 @@ export async function handleVnuvIdCallback<TUser>(
     redirectUri: params.redirectUri,
   });
 
-  const { sub, amr } = await verifyVnuvIdToken(config, id_token);
+  const { sub, amr } = await verifyVnuvIdToken(config, id_token, { nonce: params.nonce });
   const profile = await fetchVnuvIdUserinfo(config, access_token);
 
   if (profile.sub !== sub) {

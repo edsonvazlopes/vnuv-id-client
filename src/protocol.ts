@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { randomBase64Url, sha256Base64Url } from "./crypto-web";
+import { randomBase64Url, sha256Base64Url, timingSafeEqualStr } from "./crypto-web";
 
 export interface VnuvIdConfig {
   /** Base URL do issuer OIDC, sem barra final. Ex.: https://id.vnuv.net/api/oidc */
@@ -43,9 +43,17 @@ export function createState(): string {
   return randomBase64Url();
 }
 
+/**
+ * Valor aleatório enviado no authorize e devolvido pelo VNUV ID dentro do id_token. Amarra o
+ * id_token à tentativa de login que o navegador começou (OIDC Core 1.0, seção 3.1.2.1).
+ */
+export function createNonce(): string {
+  return randomBase64Url();
+}
+
 export function buildAuthorizeUrl(
   config: Pick<VnuvIdConfig, "issuer" | "clientId">,
-  params: { state: string; codeChallenge: string; redirectUri: string; scope?: string }
+  params: { state: string; codeChallenge: string; redirectUri: string; scope?: string; nonce?: string }
 ): string {
   const search = new URLSearchParams({
     client_id: config.clientId,
@@ -56,6 +64,7 @@ export function buildAuthorizeUrl(
     code_challenge: params.codeChallenge,
     code_challenge_method: "S256",
   });
+  if (params.nonce) search.set("nonce", params.nonce);
   return `${normalizeIssuer(config.issuer)}/auth?${search.toString()}`;
 }
 
@@ -92,9 +101,11 @@ export async function exchangeCodeForTokens(
 // oidc-provider, seguindo a spec OIDC à risca, não embute email/name no id_token do fluxo
 // authorization_code (isso é só pros claims "essenciais": sub/iss/aud/exp). Os dados de perfil
 // pedidos via scope (email, name) só vêm mesmo do /userinfo (fetchVnuvIdUserinfo).
+// Com `opts.nonce`, o id_token precisa trazer o mesmo nonce enviado no authorize.
 export async function verifyVnuvIdToken(
   config: Pick<VnuvIdConfig, "issuer" | "clientId">,
-  idToken: string
+  idToken: string,
+  opts: { nonce?: string } = {}
 ): Promise<{ sub: string; amr: string[] }> {
   const { payload } = await jwtVerify(idToken, getJwks(config.issuer), {
     issuer: normalizeIssuer(config.issuer),
@@ -104,6 +115,13 @@ export async function verifyVnuvIdToken(
   const sub = payload.sub;
   if (!sub) {
     throw new Error("VNUV ID token missing sub claim");
+  }
+
+  if (opts.nonce !== undefined) {
+    const nonce = payload.nonce;
+    if (typeof nonce !== "string" || !timingSafeEqualStr(nonce, opts.nonce)) {
+      throw new Error("VNUV ID token com nonce ausente ou diferente do enviado no authorize");
+    }
   }
 
   // `amr` (RFC 8176) — métodos usados na autenticação desta sessão no VNUV ID

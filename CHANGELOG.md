@@ -2,6 +2,24 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [0.7.0] - 2026-12-17
+
+### Adicionado
+
+- `nonce` no fluxo de login (OIDC Core 1.0, seção 3.1.2.1). A rota `start` gera o valor, guarda
+  no cookie do fluxo e envia no authorize; o `callback` exige que o `id_token` traga o mesmo valor
+  e, se não trouxer, responde `exchange_failed`. O VNUV ID (oidc-provider) já devolve o `nonce`
+  no `id_token`, sem mudança do lado do IdP.
+- `createNonce()`, `nonce` opcional em `buildAuthorizeUrl` e `handleVnuvIdCallback`, e
+  `opts.nonce` em `verifyVnuvIdToken`, para quem monta o fluxo com as peças avulsas.
+
+### Compatibilidade
+
+- Quem usa `createVnuvIdRoutes` não muda nada no app.
+- Login iniciado antes do deploy e concluído depois (até 10 minutos) encontra um cookie de fluxo
+  sem `nonce` e responde `state_mismatch`; a pessoa só precisa entrar de novo.
+- Nas peças avulsas, o `nonce` é opcional: sem ele, nada é conferido, como antes.
+
 ## [0.6.0] - 2026-12-16
 
 ### Adicionado

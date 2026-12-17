@@ -11,7 +11,7 @@ implementar uma interface pequena — não ler um guia e reimplementar tudo do z
 
 Resolve, de forma idêntica em qualquer runtime (Node/Vercel ou Cloudflare Workers):
 
-- Gerar `state` + par PKCE, montar a URL de autorização.
+- Gerar `state`, `nonce` e par PKCE, montar a URL de autorização e conferir o `nonce` no `id_token`.
 - Trocar o `code` por tokens, verificar o `id_token` (assinatura/issuer/audience via JWKS
   remoto), buscar o perfil real no `/me` (userinfo) e conferir que o `sub` bate nos dois passos.
 - A política de auto-vínculo de conta (seção 12 do `PLANO_ECOSSISTEMA_VNUV.md`): recusar perfil
@@ -37,7 +37,7 @@ Resolve, de forma idêntica em qualquer runtime (Node/Vercel ou Cloudflare Worke
 ```json
 {
   "dependencies": {
-    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.6.0"
+    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.7.0"
   }
 }
 ```
@@ -50,8 +50,9 @@ const nextConfig = {
 };
 ```
 
-Sempre fixe uma **tag exata** (`#v0.6.0`), nunca `#main` — assim atualizar de versão é um diff
-de uma linha, revertível sem migração de dados.
+Sempre fixe uma **tag exata** (`#v0.7.0`), nunca `#master` nem um hash de commit — assim
+atualizar de versão é um diff de uma linha, revertível sem migração de dados, e todos os apps do
+ecossistema ficam na mesma tag (`eco-vnuv/docs/padrao-integracao-vnuv-id.md`).
 
 ## Uso
 
@@ -137,10 +138,13 @@ export const POST = (request: Request) => vnuvId.backchannelLogout(request);
 
 O que as rotas fazem:
 
-- `start?returnTo=/caminho`: guarda `state`, verificador PKCE e destino num cookie httpOnly de
+- `start?returnTo=/caminho`: guarda `state`, `nonce`, verificador PKCE e destino num cookie httpOnly de
   10 minutos (`{prefixo}_vnuv_oauth`) e redireciona ao VNUV ID. `purpose=force-login` manda
   `prompt=login` (use depois de um "Sair" explícito); `purpose=signup` manda `prompt=create`.
-- `callback`: confere o `state`, troca o code, verifica o id_token, busca o `/me`, confere o
+  **Ainda não use `purpose=signup`:** o VNUV ID recusa `prompt=create` (`invalid_request`,
+  conferido em produção em 2026-12-17). Até ele aceitar, "Criar conta" no app leva ao login comum,
+  que tem o link de cadastro dentro da interação.
+- `callback`: confere o `state`, troca o code, verifica o id_token (com o `nonce`), busca o `/me`, confere o
   `sub` dos dois, recusa e-mail não verificado e aplica a política de conta
   (`completeVnuvIdLogin`). Apaga o cookie do fluxo em toda resposta, inclusive nas de erro.
   Erros vão para `onError` ou, por padrão, para `/login?error={código}`.
