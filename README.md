@@ -97,6 +97,7 @@ const adapter: VnuvIdAdapter<MeuUser> = {
     user.mfaEnabled && !ctx.idpSecondFactor ? { challengeToken: gerarChallenge(user) } : null,
   createSession: (user, opts) => criarSessaoLocal(user, opts.remember),
   // opcional: VNUV ID é a fonte de verdade de nome/e-mail — atualiza a cada login.
+  // `profile.picture` (foto) e `profile.avatarColor` (cor das iniciais) vêm juntos desde a 0.9.0.
   syncProfile: (user, profile) => db.user.syncFromVnuvId(user.id, profile),
   onAuthEvent: (event) => auditLog.write(event), // opcional
 };

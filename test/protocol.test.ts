@@ -166,6 +166,44 @@ describe("fetchVnuvIdUserinfo", () => {
     expect(init.headers.Authorization).toBe("Bearer access-token");
   });
 
+  it("repassa a foto e a cor da conta", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          sub: "usr_123",
+          email: "pessoa@example.com",
+          email_verified: true,
+          name: "Pessoa",
+          picture: "https://id.example/api/avatar/av_123",
+          vnuv_avatar_color: "#8b5cf6",
+        }),
+        { status: 200 }
+      )
+    );
+
+    const profile = await fetchVnuvIdUserinfo(config, "at");
+    expect(profile.picture).toBe("https://id.example/api/avatar/av_123");
+    expect(profile.avatarColor).toBe("#8B5CF6");
+  });
+
+  it("descarta foto fora de https e cor fora do formato", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          sub: "usr_123",
+          email: "pessoa@example.com",
+          picture: "javascript:alert(1)",
+          vnuv_avatar_color: "red",
+        }),
+        { status: 200 }
+      )
+    );
+
+    const profile = await fetchVnuvIdUserinfo(config, "at");
+    expect(profile).not.toHaveProperty("picture");
+    expect(profile).not.toHaveProperty("avatarColor");
+  });
+
   it("lança erro se faltar sub/email", async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ sub: "usr_1" }), { status: 200 }));
     await expect(fetchVnuvIdUserinfo(config, "at")).rejects.toThrow(/missing sub\/email/);

@@ -13,7 +13,29 @@ export type VnuvIdProfile = {
   email: string;
   emailVerified: boolean;
   name?: string;
+  /** Foto de perfil (claim `picture`): URL https da imagem servida pelo VNUV ID. Ausente
+   *  quando a pessoa não enviou foto; aí o app mostra as iniciais em `avatarColor`. */
+  picture?: string;
+  /** Cor das iniciais escolhida na conta (claim `vnuv_avatar_color`), em `#RRGGBB`. */
+  avatarColor?: string;
 };
+
+/** Só aceita https (ou http em localhost, para desenvolvimento): a URL vai parar num `<img>`. */
+function profilePictureUrl(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 2048) return undefined;
+  try {
+    const url = new URL(value);
+    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    if (url.username || url.password) return undefined;
+    return url.protocol === "https:" || (url.protocol === "http:" && local) ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function avatarColorHex(value: unknown): string | undefined {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toUpperCase() : undefined;
+}
 
 function normalizeIssuer(issuer: string): string {
   return issuer.replace(/\/$/, "");
@@ -196,17 +218,24 @@ export async function fetchVnuvIdUserinfo(
     email?: string;
     email_verified?: boolean;
     name?: string;
+    picture?: unknown;
+    vnuv_avatar_color?: unknown;
   };
 
   if (!data.sub || !data.email) {
     throw new Error("VNUV ID userinfo missing sub/email");
   }
 
+  const picture = profilePictureUrl(data.picture);
+  const avatarColor = avatarColorHex(data.vnuv_avatar_color);
+
   return {
     sub: data.sub,
     email: data.email.trim().toLowerCase(),
     emailVerified: data.email_verified === true,
     name: data.name,
+    ...(picture ? { picture } : {}),
+    ...(avatarColor ? { avatarColor } : {}),
   };
 }
 

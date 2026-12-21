@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [0.9.0] - 2026-12-21
+
+### Adicionado
+
+- `picture` e `avatarColor` em `VnuvIdProfile`, lidos do userinfo (escopo `profile`). `picture` é
+  a foto que a pessoa enviou no VNUV ID (claim `picture`, só https; http só em localhost);
+  `avatarColor` é a cor das iniciais escolhida na conta (claim `vnuv_avatar_color`, `#RRGGBB`).
+  Valores fora do formato são descartados. Com os dois, o app mostra o mesmo avatar que o VNUV ID
+  sem consulta nova: chegam no login que já acontece, e o `syncProfile` guarda o que mudou.
+
+### Compatibilidade
+
+- Campos opcionais: sem foto, `picture` não vem; com um VNUV ID anterior à claim de cor,
+  `avatarColor` também não. Nada muda para quem não usa.
+
 ## [0.8.0] - 2026-12-17
 
 ### Adicionado
