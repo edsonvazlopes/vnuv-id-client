@@ -264,6 +264,22 @@ describe("vnuv-id-conformidade", () => {
     expect(item(raiz, "doc")?.ok).toBe(false);
   });
 
+  it("doc: num monorepo, aceita a da raiz do repositório e não passa dela", () => {
+    const repo = appVazio();
+    mkdirSync(join(repo, ".git"));
+    const web = join(repo, "apps/web");
+    mkdirSync(web, { recursive: true });
+    expect(item(web, "doc")?.ok).toBe(false);
+    escrever(repo, "docs/integracao-vnuv-id.md", "# Integração\n");
+    expect(item(web, "doc")).toMatchObject({ ok: true, titulo: "../../docs/integracao-vnuv-id.md" });
+    // Acima do .git já é outro repositório: a doc de lá não vale para este app.
+    const externo = appVazio();
+    escrever(externo, "docs/integracao-vnuv-id.md", "# Outro\n");
+    const interno = join(externo, "app");
+    mkdirSync(join(interno, ".git"), { recursive: true });
+    expect(item(interno, "doc")?.ok).toBe(false);
+  });
+
   it("linha de comando: código 1 fora do contrato e 0 conforme, com --json", () => {
     const cli = join(PACOTE, "bin/conformidade.mjs");
     const rodar = (raiz: string) => {
