@@ -13,7 +13,7 @@
 // JavaScript puro e sem dependências: o Node não remove tipos de arquivos .ts dentro de node_modules.
 
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const CONTRATO = { versao: 1, pacoteMinimo: "0.9.0" };
@@ -72,6 +72,32 @@ function listarArquivos(raiz) {
 const ehTeste = (/** @type {string} */ f) => /(\.|\/)(test|spec)\.(ts|tsx|mts|js|mjs)$/.test(f) || /(^|\/)(tests?|__tests__)\//.test(f);
 const ehArquivoDaIntegracao = (/** @type {string} */ f) => /(^|\/)vnuv-id-(config|adapter|routes)\.ts$/.test(f);
 
+/**
+ * Versão do vnuv-id-client que o package-lock.json instala. Sobe de pasta até a raiz do
+ * repositório, porque num monorepo com workspaces o lockfile fica na raiz.
+ * @param {string} raiz
+ * @returns {{ arquivo?: string; versao?: string }}
+ */
+function versaoNoLockfile(raiz) {
+  let pasta = resolve(raiz);
+  for (let nivel = 0; nivel < 4; nivel++) {
+    const arquivo = join(pasta, "package-lock.json");
+    if (existsSync(arquivo)) {
+      /** @type {Record<string, { version?: string }>} */
+      const pacotes = JSON.parse(readFileSync(arquivo, "utf8")).packages ?? {};
+      const doApp = relative(pasta, resolve(raiz)).split(sep).join("/");
+      const chave = [doApp && `${doApp}/node_modules/vnuv-id-client`, "node_modules/vnuv-id-client"].find((k) => k && pacotes[k]);
+      const nome = relative(resolve(raiz), arquivo).split(sep).join("/");
+      return { arquivo: nome, versao: chave ? pacotes[chave]?.version : undefined };
+    }
+    if (existsSync(join(pasta, ".git"))) break;
+    const acima = dirname(pasta);
+    if (acima === pasta) break;
+    pasta = acima;
+  }
+  return {};
+}
+
 /** Nomes importados de "vnuv-id-client" (sem os `type`). @param {string} codigo */
 function importsDoPacote(codigo) {
   const nomes = [];
@@ -108,6 +134,20 @@ export function verificarApp(raiz) {
     `vnuv-id-client fixado numa tag, v${CONTRATO.pacoteMinimo} ou mais nova`,
     spec ? `package.json tem "${spec}"` : "vnuv-id-client não está no package.json",
   );
+
+  if (versao) {
+    const instalada = versaoNoLockfile(raiz);
+    add(
+      "lockfile",
+      instalada.versao === versao,
+      `package-lock.json resolve vnuv-id-client na v${versao}`,
+      instalada.versao
+        ? `${instalada.arquivo} instala a v${instalada.versao}: rode npm install github:edsonvazlopes/vnuv-id-client#v${versao} (mudar só o package.json não atualiza dependência do GitHub)`
+        : instalada.arquivo
+          ? `${instalada.arquivo} não tem vnuv-id-client`
+          : "package-lock.json não encontrado",
+    );
+  }
 
   if (deps.next) {
     const nextConfig = ["next.config.ts", "next.config.mjs", "next.config.js"].map((f) => join(raiz, f)).find(existsSync);

@@ -37,7 +37,7 @@ Resolve, de forma idêntica em qualquer runtime (Node/Vercel ou Cloudflare Worke
 ```json
 {
   "dependencies": {
-    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.10.0"
+    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.10.1"
   }
 }
 ```
@@ -50,7 +50,7 @@ const nextConfig = {
 };
 ```
 
-Sempre fixe uma **tag exata** (`#v0.10.0`), nunca `#master` nem um hash de commit — assim
+Sempre fixe uma **tag exata** (`#v0.10.1`), nunca `#master` nem um hash de commit — assim
 atualizar de versão é um diff de uma linha, revertível sem migração de dados, e todos os apps do
 ecossistema ficam na mesma tag (`eco-vnuv/docs/padrao-integracao-vnuv-id.md`).
 
@@ -238,6 +238,7 @@ O verificador lê os arquivos do app, sem rodá-lo, e confere:
 | Item | O que exige |
 | --- | --- |
 | `pacote` | `vnuv-id-client` fixado numa tag (`#vX.Y.Z`) igual ou mais nova que a mínima do contrato |
+| `lockfile` | O `package-lock.json` (o do app ou, num monorepo, o da raiz) instala a mesma versão da tag. Mudar só o `package.json` não atualiza dependência do GitHub: instale com `npm install github:edsonvazlopes/vnuv-id-client#vX.Y.Z` |
 | `transpile` | Em app Next.js, `transpilePackages` com `vnuv-id-client` no `next.config` |
 | `arquivo:*` | Exatamente um `vnuv-id-config.ts`, um `vnuv-id-adapter.ts` e um `vnuv-id-routes.ts` |
 | `rotas:pacote`, `rotas:guard`, `rotas:backchannel` | `vnuv-id-routes.ts` chama `createVnuvIdRoutes` e define `guard` e `revokeSessionsForSubject` |

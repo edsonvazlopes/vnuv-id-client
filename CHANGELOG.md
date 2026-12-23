@@ -2,6 +2,17 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [0.10.1] - 2026-12-23
+
+### Corrigido
+
+- Verificador: item novo `lockfile`. O `package-lock.json` tem de instalar a mesma versão da tag
+  do `package.json`. Mudar só o `package.json` e rodar `npm install` mantém no lockfile o commit
+  antigo de uma dependência do GitHub, sem aviso; o verificador dava "Conforme" mesmo assim
+  (achado na atualização do vchat). Num monorepo com workspaces, o lockfile da raiz vale.
+- Gerador: o limitador de taxa escrito em `vnuv-id-routes.ts` apaga as janelas vencidas quando
+  passa de 10 mil chaves. Antes, cada IP novo ficava na memória para sempre.
+
 ## [0.10.0] - 2026-12-23
 
 ### Adicionado

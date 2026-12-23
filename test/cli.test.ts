@@ -28,9 +28,15 @@ function appGerado(): string {
     dependencies: { next: "16.0.0", "vnuv-id-client": `github:edsonvazlopes/vnuv-id-client#v${CONTRATO.pacoteMinimo}` },
   });
   escrever(raiz, "next.config.ts", 'export default { transpilePackages: ["vnuv-id-client"] };\n');
+  escrever(raiz, "package-lock.json", lockfile({ "node_modules/vnuv-id-client": CONTRATO.pacoteMinimo }));
   mkdirSync(join(raiz, "src"));
   gerar(raiz, { app: "meu-app" });
   return raiz;
+}
+
+function lockfile(versoes: Record<string, string>): string {
+  const packages = Object.fromEntries(Object.entries(versoes).map(([k, version]) => [k, { version }]));
+  return JSON.stringify({ lockfileVersion: 3, packages: { "": {}, ...packages } });
 }
 
 const item = (raiz: string, id: string) => verificarApp(raiz).itens.find((i) => i.id === id);
@@ -132,6 +138,31 @@ describe("vnuv-id-conformidade", () => {
     expect(item(semTag, "pacote")?.ok).toBe(false);
     const novo = appVazio({ dependencies: { "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v99.0.0" } });
     expect(item(novo, "pacote")?.ok).toBe(true);
+  });
+
+  it("lockfile: tem de instalar a versão da tag do package.json", () => {
+    const raiz = appGerado();
+    expect(item(raiz, "lockfile")?.ok).toBe(true);
+    escrever(raiz, "package-lock.json", lockfile({ "node_modules/vnuv-id-client": "0.7.0" }));
+    expect(item(raiz, "lockfile")?.detalhe).toMatch(/instala a v0\.7\.0: rode npm install github:edsonvazlopes\/vnuv-id-client#v/);
+    rmSync(join(raiz, "package-lock.json"));
+    expect(item(raiz, "lockfile")?.detalhe).toBe("package-lock.json não encontrado");
+  });
+
+  it("lockfile: num monorepo, vale o da raiz do repositório", () => {
+    const repo = appVazio();
+    mkdirSync(join(repo, ".git"));
+    const web = join(repo, "apps/web");
+    escrever(repo, "apps/web/package.json", JSON.stringify({ dependencies: { "vnuv-id-client": "github:x/vnuv-id-client#v1.2.3" } }));
+    escrever(repo, "package-lock.json", lockfile({ "node_modules/vnuv-id-client": "1.2.3" }));
+    expect(item(web, "lockfile")?.ok).toBe(true);
+    // Versão própria do workspace, quando não foi içada para a raiz.
+    escrever(repo, "package-lock.json", lockfile({ "node_modules/vnuv-id-client": "9.9.9", "apps/web/node_modules/vnuv-id-client": "1.2.3" }));
+    expect(item(web, "lockfile")?.ok).toBe(true);
+  });
+
+  it("lockfile: sem tag no package.json, o item não aparece (o pacote já falha)", () => {
+    expect(item(appVazio(), "lockfile")).toBeUndefined();
   });
 
   it("transpile: só cobrado de app Next.js", () => {
