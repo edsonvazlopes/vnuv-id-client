@@ -37,7 +37,7 @@ Resolve, de forma idêntica em qualquer runtime (Node/Vercel ou Cloudflare Worke
 ```json
 {
   "dependencies": {
-    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.7.0"
+    "vnuv-id-client": "github:edsonvazlopes/vnuv-id-client#v0.10.0"
   }
 }
 ```
@@ -50,7 +50,7 @@ const nextConfig = {
 };
 ```
 
-Sempre fixe uma **tag exata** (`#v0.7.0`), nunca `#master` nem um hash de commit — assim
+Sempre fixe uma **tag exata** (`#v0.10.0`), nunca `#master` nem um hash de commit — assim
 atualizar de versão é um diff de uma linha, revertível sem migração de dados, e todos os apps do
 ecossistema ficam na mesma tag (`eco-vnuv/docs/padrao-integracao-vnuv-id.md`).
 
@@ -207,11 +207,47 @@ de um logout explícito, mande para `/api/auth/vnuv-id/start?purpose=force-login
 
 ### Peças avulsas
 
-Quem precisar de outro desenho pode usar as funções de protocolo (`createState`,
-`createPkcePair`, `buildAuthorizeUrl`, `exchangeCodeForTokens`, `verifyVnuvIdToken`,
-`fetchVnuvIdUserinfo`, `verifyVnuvIdLogoutToken`) e o orquestrador (`completeVnuvIdLogin`,
-`handleVnuvIdCallback`). A política de conta continua no orquestrador: um app que dispensa a
-camada de rotas ainda chama `completeVnuvIdLogin`.
+As funções de protocolo (`createState`, `createPkcePair`, `buildAuthorizeUrl`,
+`exchangeCodeForTokens`, `verifyVnuvIdToken`, `fetchVnuvIdUserinfo`, `verifyVnuvIdLogoutToken`) e
+o orquestrador (`completeVnuvIdLogin`, `handleVnuvIdCallback`) continuam exportados, para testes e
+para a camada de rotas. Num app do ecossistema, usá-los fora de `vnuv-id-*.ts` é fluxo próprio, e o
+verificador acusa (item `sem-fluxo-proprio`).
+
+## Contrato do app: gerador e verificador
+
+O formato da integração num app é o contrato v1, definido em
+`eco-vnuv/docs/padrao-integracao-vnuv-id.md` (seção "Contrato v1"). O pacote traz dois executáveis
+que o aplicam. Rode sempre a versão mais recente do pacote, e não a que o app fixou: é ela que sabe
+a versão mínima exigida.
+
+```bash
+# App novo: escreve os três arquivos, as três rotas de uma linha, o teste de conformidade e
+# docs/integracao-vnuv-id.md. Nunca sobrescreve arquivo existente.
+npx --yes --package=github:edsonvazlopes/vnuv-id-client vnuv-id-init --app <nome> [--dir src/lib] [--dry-run]
+
+# Qualquer app: confere o contrato e sai com código 1 se faltar algo.
+npx --yes --package=github:edsonvazlopes/vnuv-id-client vnuv-id-conformidade [pasta] [--json]
+```
+
+O gerador deixa com `throw new Error("TODO ...")` o que é do app: o acesso ao banco no adapter, a
+criação da sessão, o encerramento de sessões no back-channel e as funções do teste de
+conformidade. Até esses pontos existirem, o teste de conformidade falha.
+
+O verificador lê os arquivos do app, sem rodá-lo, e confere:
+
+| Item | O que exige |
+| --- | --- |
+| `pacote` | `vnuv-id-client` fixado numa tag (`#vX.Y.Z`) igual ou mais nova que a mínima do contrato |
+| `transpile` | Em app Next.js, `transpilePackages` com `vnuv-id-client` no `next.config` |
+| `arquivo:*` | Exatamente um `vnuv-id-config.ts`, um `vnuv-id-adapter.ts` e um `vnuv-id-routes.ts` |
+| `rotas:pacote`, `rotas:guard`, `rotas:backchannel` | `vnuv-id-routes.ts` chama `createVnuvIdRoutes` e define `guard` e `revokeSessionsForSubject` |
+| `rota:*` | `start`, `callback` e `backchannel-logout` em `app/api/auth/vnuv-id/` (ou `src/app/`), cada uma só repassa para `vnuv-id-routes` |
+| `conformidade` | Um teste importa `vnuv-id-client/conformance` e chama `checkVnuvIdAdapterConformance` |
+| `sem-fluxo-proprio` | Nenhuma função de protocolo importada fora de `vnuv-id-*.ts` e dos testes |
+| `doc` | `docs/integracao-vnuv-id.md` existe |
+
+Os itens que dependem de banco, de outro repositório ou de navegador (client registrado, tema no
+VNUV ID, middleware, "Sair", ícones, legado do login próprio) saem na lista "Conferir à mão".
 
 ## Pitfalls já sofridos
 

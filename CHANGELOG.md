@@ -2,6 +2,28 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [0.10.0] - 2026-12-23
+
+### Adicionado
+
+- Executável `vnuv-id-conformidade` (`bin/conformidade.mjs`): confere, pela leitura dos arquivos
+  do app, o contrato v1 de integração (`eco-vnuv/docs/padrao-integracao-vnuv-id.md`). Itens:
+  tag do pacote, `transpilePackages`, os três arquivos, `createVnuvIdRoutes` com `guard` e
+  `revokeSessionsForSubject`, as três rotas de uma linha, teste de conformidade do adapter,
+  nenhuma função de protocolo fora dos arquivos da integração e `docs/integracao-vnuv-id.md`. Sai
+  com código 1 quando falta algo; `--json` para scripts. Exporta `verificarApp` e `CONTRATO`.
+- Executável `vnuv-id-init` (`bin/init.mjs`): gera a integração num app novo, no formato do
+  contrato, sem sobrescrever arquivo existente. O que é do app fica marcado com `TODO`.
+- Testes dos dois executáveis, incluindo a compilação do código gerado contra a API atual do
+  pacote.
+- CI no GitHub Actions (`.github/workflows/ci.yml`): `npm ci`, typecheck, testes e auditoria das
+  dependências de produção em toda PR, push na `master` e tag.
+
+### Compatibilidade
+
+- Nada muda em tempo de execução: `src/` é o mesmo da 0.9.0. Os executáveis são JavaScript sem
+  dependências, porque o Node não remove tipos de `.ts` dentro de `node_modules`.
+
 ## [0.9.0] - 2026-12-21
 
 ### Adicionado

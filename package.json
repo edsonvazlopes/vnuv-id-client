@@ -1,6 +1,6 @@
 {
   "name": "vnuv-id-client",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "description": "Camada de protocolo e orquestração pra apps do ecossistema VNUV delegarem login ao VNUV ID (OIDC).",
@@ -9,6 +9,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./conformance": "./src/conformance.ts"
+  },
+  "bin": {
+    "vnuv-id-conformidade": "./bin/conformidade.mjs",
+    "vnuv-id-init": "./bin/init.mjs"
   },
   "scripts": {
     "test": "vitest run",
@@ -26,6 +30,7 @@
     }
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "typescript": "^5",
     "vitest": "^3"
   }
