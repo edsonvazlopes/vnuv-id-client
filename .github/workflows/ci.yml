@@ -1,0 +1,35 @@
+name: CI
+
+# Todos os apps do ecossistema instalam este pacote por tag e rodam o verificador dele na própria
+# CI. Uma regressão aqui chega a todos; por isso nada entra na master sem typecheck e testes.
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+    branches: [master]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 22, o mesmo dos apps. Também confere o lockfile no formato do npm 10.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      # Só as dependências que vão para os apps (jose). As de desenvolvimento ficam de fora.
+      - name: Audit dependencies (high+ severity)
+        run: npm audit --omit=dev --audit-level=high
