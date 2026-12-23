@@ -154,11 +154,17 @@ const RATE_LIMIT_BY_ROUTE: Record<VnuvIdRouteName, number> = { start: 30, callba
 // Janela fixa em memória, por processo. Em ambiente com várias instâncias (serverless), cada uma
 // conta separado: troque por um contador compartilhado se o app tiver um.
 const hits = new Map<string, { count: number; resetAt: number }>();
+// Teto de chaves: acima dele, as janelas vencidas saem antes de abrir outra. Sem isso, cada IP novo
+// ficaria na memória para sempre.
+const MAX_KEYS = 10_000;
 
 function overLimit(key: string, limit: number): boolean {
   const now = Date.now();
   const entry = hits.get(key);
   if (!entry || entry.resetAt <= now) {
+    if (hits.size >= MAX_KEYS) {
+      for (const [k, e] of hits) if (e.resetAt <= now) hits.delete(k);
+    }
     hits.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
     return false;
   }
