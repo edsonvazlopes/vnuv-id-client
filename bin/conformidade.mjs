@@ -73,27 +73,43 @@ const ehTeste = (/** @type {string} */ f) => /(\.|\/)(test|spec)\.(ts|tsx|mts|js
 const ehArquivoDaIntegracao = (/** @type {string} */ f) => /(^|\/)vnuv-id-(config|adapter|routes)\.ts$/.test(f);
 
 /**
- * Versão do vnuv-id-client que o package-lock.json instala. Sobe de pasta até a raiz do
- * repositório, porque num monorepo com workspaces o lockfile fica na raiz.
+ * Pastas da raiz do app até a raiz do repositório (a que tem `.git`), no máximo 4 níveis. Num
+ * monorepo com workspaces, o app fica em `apps/web` e o lockfile e a documentação, na raiz.
  * @param {string} raiz
- * @returns {{ arquivo?: string; versao?: string }}
  */
-function versaoNoLockfile(raiz) {
+function pastasAteORepo(raiz) {
+  const pastas = [];
   let pasta = resolve(raiz);
   for (let nivel = 0; nivel < 4; nivel++) {
-    const arquivo = join(pasta, "package-lock.json");
-    if (existsSync(arquivo)) {
-      /** @type {Record<string, { version?: string }>} */
-      const pacotes = JSON.parse(readFileSync(arquivo, "utf8")).packages ?? {};
-      const doApp = relative(pasta, resolve(raiz)).split(sep).join("/");
-      const chave = [doApp && `${doApp}/node_modules/vnuv-id-client`, "node_modules/vnuv-id-client"].find((k) => k && pacotes[k]);
-      const nome = relative(resolve(raiz), arquivo).split(sep).join("/");
-      return { arquivo: nome, versao: chave ? pacotes[chave]?.version : undefined };
-    }
+    pastas.push(pasta);
     if (existsSync(join(pasta, ".git"))) break;
     const acima = dirname(pasta);
     if (acima === pasta) break;
     pasta = acima;
+  }
+  return pastas;
+}
+
+/** Caminho de um arquivo relativo à raiz do app, com `/`. @param {string} raiz @param {string} arquivo */
+function relativoAoApp(raiz, arquivo) {
+  return relative(resolve(raiz), arquivo).split(sep).join("/");
+}
+
+/**
+ * Versão do vnuv-id-client que o package-lock.json instala: vale o primeiro lockfile achado
+ * subindo até a raiz do repositório.
+ * @param {string} raiz
+ * @returns {{ arquivo?: string; versao?: string }}
+ */
+function versaoNoLockfile(raiz) {
+  for (const pasta of pastasAteORepo(raiz)) {
+    const arquivo = join(pasta, "package-lock.json");
+    if (!existsSync(arquivo)) continue;
+    /** @type {Record<string, { version?: string }>} */
+    const pacotes = JSON.parse(readFileSync(arquivo, "utf8")).packages ?? {};
+    const doApp = relative(pasta, resolve(raiz)).split(sep).join("/");
+    const chave = [doApp && `${doApp}/node_modules/vnuv-id-client`, "node_modules/vnuv-id-client"].find((k) => k && pacotes[k]);
+    return { arquivo: relativoAoApp(raiz, arquivo), versao: chave ? pacotes[chave]?.version : undefined };
   }
   return {};
 }
@@ -235,7 +251,11 @@ export function verificarApp(raiz) {
     `funções de protocolo usadas fora de vnuv-id-*.ts: ${foraDoPadrao.join("; ")}`,
   );
 
-  add("doc", existsSync(join(raiz, "docs/integracao-vnuv-id.md")), "docs/integracao-vnuv-id.md", "arquivo não existe");
+  // Na pasta do app ou, num monorepo, na raiz do repositório.
+  const doc = pastasAteORepo(raiz)
+    .map((pasta) => join(pasta, "docs/integracao-vnuv-id.md"))
+    .find((arquivo) => existsSync(arquivo));
+  add("doc", doc !== undefined, doc === undefined ? "docs/integracao-vnuv-id.md" : relativoAoApp(raiz, doc), "docs/integracao-vnuv-id.md não existe no app nem na raiz do repositório");
 
   return { contrato: CONTRATO.versao, pacoteMinimo: CONTRATO.pacoteMinimo, conforme: itens.every((i) => i.ok), itens, manuais: ITENS_MANUAIS };
 }

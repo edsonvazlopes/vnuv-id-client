@@ -2,6 +2,15 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [0.10.2] - 2026-12-23
+
+### Corrigido
+
+- Verificador: o item `doc` aceita `docs/integracao-vnuv-id.md` na raiz do repositório quando o
+  app é um workspace de monorepo (vnuvCar, `apps/web`). Antes exigia a pasta `docs` dentro do app.
+  A busca sobe da pasta do app até a que tem `.git`, a mesma regra do item `lockfile`, e não passa
+  dela.
+
 ## [0.10.1] - 2026-12-23
 
 ### Corrigido

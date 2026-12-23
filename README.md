@@ -245,7 +245,7 @@ O verificador lê os arquivos do app, sem rodá-lo, e confere:
 | `rota:*` | `start`, `callback` e `backchannel-logout` em `app/api/auth/vnuv-id/` (ou `src/app/`), cada uma só repassa para `vnuv-id-routes` |
 | `conformidade` | Um teste importa `vnuv-id-client/conformance` e chama `checkVnuvIdAdapterConformance` |
 | `sem-fluxo-proprio` | Nenhuma função de protocolo importada fora de `vnuv-id-*.ts` e dos testes |
-| `doc` | `docs/integracao-vnuv-id.md` existe |
+| `doc` | `docs/integracao-vnuv-id.md` existe no app ou, num monorepo, na raiz do repositório |
 
 Os itens que dependem de banco, de outro repositório ou de navegador (client registrado, tema no
 VNUV ID, middleware, "Sair", ícones, legado do login próprio) saem na lista "Conferir à mão".
